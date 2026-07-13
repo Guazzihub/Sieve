@@ -1,0 +1,33 @@
+============================= test session starts =============================
+platform win32 -- Python 3.14.6, pytest-8.3.4, pluggy-1.5.0
+rootdir: C:\proj
+collected 44 items
+
+tests/test_auth.py ..........                                            [ 22%]
+tests/test_models.py ....................                                [ 68%]
+tests/test_views.py ....F.......F.                                       [100%]
+
+================================== FAILURES ===================================
+_________________________ test_login_rejects_bad_token ________________________
+
+    def test_login_rejects_bad_token():
+        resp = client.post("/login", token="bad")
+>       assert resp.status == 401
+E       assert 200 == 401
+E        +  where 200 = <Response>.status
+
+tests/test_views.py:31: AssertionError
+______________________________ test_profile_page ______________________________
+
+    def test_profile_page():
+>       assert "email" in resp.json()
+E       KeyError: 'email'
+
+tests/test_views.py:88: KeyError
+=============================== warnings summary ===============================
+tests/test_models.py::test_user_create
+  DeprecationWarning: datetime.utcnow() is deprecated
+=========================== short test summary info ===========================
+FAILED tests/test_views.py::test_login_rejects_bad_token - assert 200 == 401
+FAILED tests/test_views.py::test_profile_page - KeyError: 'email'
+========================= 2 failed, 42 passed in 3.41s ========================

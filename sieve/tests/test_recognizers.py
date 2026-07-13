@@ -1,0 +1,44 @@
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from recognizers import recognize_pytest
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def test_pytest_keeps_every_failure():
+    out = recognize_pytest((FIXTURES / "pytest_failures.txt").read_text())
+    assert out is not None
+    assert "test_login_rejects_bad_token" in out
+    assert "test_profile_page" in out
+    assert "tests/test_views.py:31" in out
+    assert "tests/test_views.py:88" in out
+    assert "assert 200 == 401" in out
+    assert "KeyError: 'email'" in out
+    assert "2 failed, 42 passed" in out
+
+
+def test_pytest_drops_noise():
+    out = recognize_pytest((FIXTURES / "pytest_failures.txt").read_text())
+    assert "platform win32" not in out
+    assert "DeprecationWarning" not in out
+    assert "[ 22%]" not in out
+
+
+def test_pytest_reduction_is_real():
+    text = (FIXTURES / "pytest_failures.txt").read_text()
+    # pad with passing-file lines to simulate a big real run
+    pad = "tests/test_bulk.py ..................................       [ 50%]\n" * 200
+    padded = text.replace("collected 44 items\n", "collected 44 items\n" + pad)
+    out = recognize_pytest(padded)
+    assert len(out) < len(padded) * 0.2
+
+
+def test_pytest_declines_non_pytest_output():
+    assert recognize_pytest("npm ERR! code ELIFECYCLE\nnpm ERR! errno 1\n" * 50) is None
+
+
+def test_pytest_declines_all_passed():
+    ok = "===== test session starts =====\ncollected 3 items\n\ntests/a.py ...  [100%]\n\n===== 3 passed in 0.1s ====="
+    assert recognize_pytest(ok) is None

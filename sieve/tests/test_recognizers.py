@@ -2,7 +2,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from recognizers import recognize_pytest, recognize_jest
+from recognizers import recognize_pytest, recognize_jest, recognize_overflow, RECOGNIZERS
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -83,3 +83,22 @@ def test_jest_summary_keeps_duration_line():
     text = (FIXTURES / "jest_failures.txt").read_text(encoding="utf-8") + "Duration: 2.28 s\n"
     out = recognize_jest(text)
     assert "Duration: 2.28 s" in out
+
+
+def test_overflow_declines_below_limit():
+    assert recognize_overflow("x" * 19999) is None
+
+
+def test_overflow_keeps_head_and_tail():
+    lines = [f"line {i}" for i in range(3000)]
+    text = "\n".join(lines)
+    out = recognize_overflow(text)
+    assert out is not None
+    assert "line 0" in out            # head preserved
+    assert "line 2999" in out         # tail preserved (errors live at the end)
+    assert "elididas" in out          # spec: lossy cut MUST announce itself
+    assert len(out) < len(text) / 2
+
+
+def test_overflow_is_last_recognizer():
+    assert RECOGNIZERS[-1][0] == "overflow"

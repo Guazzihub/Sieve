@@ -13,6 +13,10 @@ _PYTEST_LOCATION = re.compile(r"^\S+\.py:\d+")
 
 _JEST_SUMMARY = re.compile(r"^(Test Suites|Test Files|Tests|Snapshots|Time|Duration):\s")
 
+TRUNCATE_AT = 20000
+_HEAD = 2000
+_TAIL = 6000
+
 
 def recognize_pytest(text: str) -> str | None:
     if not _PYTEST_FINGERPRINT.search(text):
@@ -76,7 +80,20 @@ def recognize_jest(text: str) -> str | None:
     return "\n".join(keep) if keep else None
 
 
+def recognize_overflow(text: str) -> str | None:
+    if len(text) <= TRUNCATE_AT:
+        return None
+    head, tail = text[:_HEAD], text[-_TAIL:]
+    elided = text[_HEAD:-_TAIL].count("\n")
+    marker = (
+        f"\n\n[sieve: {elided} linhas do meio elididas — "
+        f"output completo no arquivo raw indicado no rodapé]\n\n"
+    )
+    return head + marker + tail
+
+
 RECOGNIZERS: list[tuple[str, callable]] = [
     ("pytest", recognize_pytest),
     ("jest", recognize_jest),
+    ("overflow", recognize_overflow),
 ]

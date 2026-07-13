@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"c:/Users/Guazzi (User)/Downloads/Novo projeto/sieve/capture.py\""
+            "command": "python \"c:/Users/Guazzi (User)/Downloads/Novo projeto/sieve/hook.py\""
           }
         ]
       }

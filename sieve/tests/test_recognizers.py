@@ -106,7 +106,7 @@ def test_overflow_keeps_head_and_tail():
     assert out is not None
     assert "line 0" in out            # head preserved
     assert "line 2999" in out         # tail preserved (errors live at the end)
-    assert "elididas" in out          # spec: lossy cut MUST announce itself
+    assert "elided" in out            # spec: lossy cut MUST announce itself
     assert len(out) < len(text) / 2
 
 

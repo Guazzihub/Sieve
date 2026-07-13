@@ -90,8 +90,8 @@ def recognize_overflow(text: str) -> str | None:
     head, tail = text[:_HEAD], text[-_TAIL:]
     elided = text[_HEAD:-_TAIL].count("\n")
     marker = (
-        f"\n\n[sieve: {elided} linhas do meio elididas — "
-        f"output completo no arquivo raw indicado no rodapé]\n\n"
+        f"\n\n[sieve: {elided} middle lines elided — "
+        f"full output in the raw file named in the footer]\n\n"
     )
     return head + marker + tail
 

@@ -16,7 +16,7 @@ def run_report(root) -> str:
 
 
 def test_no_stats_yet(tmp_path):
-    assert "nenhuma" in run_report(tmp_path).lower()
+    assert "no stats yet" in run_report(tmp_path).lower()
 
 
 def test_sums_and_labels_estimate(tmp_path):
@@ -57,3 +57,12 @@ def test_valid_json_non_object_lines_skipped(tmp_path):
     )
     out = run_report(tmp_path)
     assert "jest" in out
+
+
+def test_accepts_data_dir_directly(tmp_path):
+    # plugin mode: stats.jsonl lives at the top of the data dir, no .sieve/
+    (tmp_path / "stats.jsonl").write_text(
+        '{"ts":"t","recognizer":"pytest","chars_in":8000,"chars_out":800}\n'
+    )
+    out = run_report(tmp_path)
+    assert "pytest" in out and "(est." in out

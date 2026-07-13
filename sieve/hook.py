@@ -50,22 +50,40 @@ def emit(text):
     )
 
 
-def save_raw(root, raw):
-    d = os.path.join(root, ".sieve", "raw")
-    os.makedirs(d, exist_ok=True)
+def data_dir(argv, cwd):
+    """Where raw/ and stats.jsonl live.
+
+    As a plugin, hooks.json passes --data "${CLAUDE_PLUGIN_DATA}" so nothing
+    is written inside the user's project. Without it (dev / manual install),
+    fall back to <cwd>/.sieve. An unexpanded "${...}" value means the harness
+    didn't substitute the variable — treat it as absent.
+    """
+    if "--data" in argv:
+        try:
+            d = argv[argv.index("--data") + 1]
+        except IndexError:
+            d = ""
+        if d and "${" not in d:
+            return d
+    return os.path.join(cwd, ".sieve")
+
+
+def save_raw(d, raw):
+    rawdir = os.path.join(d, "raw")
+    os.makedirs(rawdir, exist_ok=True)
     digest = hashlib.sha1(raw.encode("utf-8", "replace")).hexdigest()[:8]
-    path = os.path.join(d, f"{time.strftime('%Y%m%d-%H%M%S')}-{digest}.txt")
+    path = os.path.join(rawdir, f"{time.strftime('%Y%m%d-%H%M%S')}-{digest}.txt")
     with open(path, "w", encoding="utf-8") as f:
         f.write(raw)
     return path
 
 
-def log_stats(root, recognizer, chars_in, chars_out):
+def log_stats(d, cwd, recognizer, chars_in, chars_out):
     try:
-        d = os.path.join(root, ".sieve")
         os.makedirs(d, exist_ok=True)
         rec = {
             "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "cwd": cwd,
             "recognizer": recognizer,
             "chars_in": chars_in,
             "chars_out": chars_out,
@@ -106,10 +124,11 @@ def main():
     # Safety net first: no saved raw -> no cut. save_raw raising lands in the
     # top-level except, we emit nothing, the original passes untouched.
     cwd = data.get("cwd") or os.getcwd()
-    raw_path = save_raw(cwd, raw)
+    d = data_dir(sys.argv, cwd)
+    raw_path = save_raw(d, raw)
 
     saved_tokens = max(0, len(raw) - len(out)) // 4
-    footer = f"\n---\n[sieve:{name}] ~{saved_tokens} tokens economizados (est.) | raw: {raw_path}"
+    footer = f"\n---\n[sieve:{name}] ~{saved_tokens} tokens saved (est.) | raw: {raw_path}"
     final = out + footer
 
     if len(final) >= len(raw):
@@ -121,7 +140,7 @@ def main():
             pass
         return
 
-    log_stats(cwd, name, len(raw), len(final))
+    log_stats(d, cwd, name, len(raw), len(final))
     emit(final)
 
 

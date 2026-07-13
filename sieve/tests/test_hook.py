@@ -7,9 +7,9 @@ HOOK = Path(__file__).resolve().parents[1] / "hook.py"
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
-def run_hook(stdin_text: str, cwd) -> subprocess.CompletedProcess:
+def run_hook(stdin_text: str, cwd, extra_args=()) -> subprocess.CompletedProcess:
     return subprocess.run(
-        [sys.executable, str(HOOK)],
+        [sys.executable, str(HOOK), *extra_args],
         input=stdin_text, capture_output=True, encoding="utf-8", timeout=30, cwd=str(cwd),
     )
 
@@ -123,3 +123,30 @@ def test_utf8_content_round_trips(tmp_path):
     out = get_updated(run_hook(payload(body, tmp_path), tmp_path))
     assert "café ünïcödé ✓ acentuação preservada" in out
     assert "cafÃ©" not in out
+
+
+def test_data_flag_redirects_artifacts(tmp_path):
+    # plugin mode: --data "${CLAUDE_PLUGIN_DATA}" keeps the project clean
+    data = tmp_path / "plugin-data"
+    text = (FIXTURES / "pytest_failures.txt").read_text()
+    pad = "tests/test_bulk.py ......                                 [ 50%]\n" * 100
+    padded = text.replace("collected 44 items\n", "collected 44 items\n" + pad)
+    p = run_hook(payload(padded, tmp_path), tmp_path, extra_args=("--data", str(data)))
+    out = get_updated(p)
+    assert "[sieve:pytest]" in out
+    assert list((data / "raw").glob("*.txt"))            # raw went to the data dir
+    assert (data / "stats.jsonl").exists()               # stats too
+    assert not (tmp_path / ".sieve").exists()            # nothing in the project
+    rec = json.loads((data / "stats.jsonl").read_text().strip().splitlines()[-1])
+    assert rec["cwd"] == str(tmp_path)                   # provenance preserved
+
+
+def test_unexpanded_data_var_falls_back(tmp_path):
+    # if the harness didn't substitute ${CLAUDE_PLUGIN_DATA}, use <cwd>/.sieve
+    text = (FIXTURES / "pytest_failures.txt").read_text()
+    pad = "tests/test_bulk.py ......                                 [ 50%]\n" * 100
+    padded = text.replace("collected 44 items\n", "collected 44 items\n" + pad)
+    p = run_hook(payload(padded, tmp_path), tmp_path,
+                 extra_args=("--data", "${CLAUDE_PLUGIN_DATA}"))
+    assert "[sieve:pytest]" in get_updated(p)
+    assert (tmp_path / ".sieve" / "stats.jsonl").exists()

@@ -111,6 +111,16 @@ def main():
     saved_tokens = max(0, len(raw) - len(out)) // 4
     footer = f"\n---\n[sieve:{name}] ~{saved_tokens} tokens economizados (est.) | raw: {raw_path}"
     final = out + footer
+
+    if len(final) >= len(raw):
+        # Worst case must be "saved nothing", never "made it bigger":
+        # stay silent, let the original pass, drop the unused raw file.
+        try:
+            os.remove(raw_path)
+        except OSError:
+            pass
+        return
+
     log_stats(cwd, name, len(raw), len(final))
     emit(final)
 

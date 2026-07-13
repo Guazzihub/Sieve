@@ -68,10 +68,18 @@ def test_small_dirty_output_sanitized_only(tmp_path):
 
 
 def test_unrecognized_large_output_passes_sanitized(tmp_path):
-    body = "some unknown tool format line\n" * 100  # ~3000 chars, no recognizer match
+    body = "\x1b[33msome unknown tool format line\x1b[0m     \n" * 100  # ~3000 chars, no recognizer match
     out = get_updated(run_hook(payload(body, tmp_path), tmp_path))
     # recognize-or-pass: every content line survives
     assert out.count("some unknown tool format line") == 100
+
+
+def test_never_emits_larger_than_original(tmp_path):
+    # large, unrecognized, already clean: footer would only ADD size -> silence
+    body = "clean line with no junk at all\n" * 120
+    p = run_hook(payload(body, tmp_path), tmp_path)
+    assert p.returncode == 0 and p.stdout == ""
+    assert not list((tmp_path / ".sieve" / "raw").glob("*.txt"))  # no stray raw
 
 
 def test_pytest_output_is_distilled_with_footer(tmp_path):
@@ -111,7 +119,7 @@ def test_real_captured_payload_is_handled(tmp_path):
 
 def test_utf8_content_round_trips(tmp_path):
     # Claude Code pipes UTF-8; accented/unicode content must survive byte-exact
-    body = "café ünïcödé ✓ acentuação preservada\n" * 60  # >1500 chars, no recognizer match
+    body = "\x1b[32mcafé ünïcödé ✓ acentuação preservada\x1b[0m\n" * 60  # >1500 chars, ANSI to strip
     out = get_updated(run_hook(payload(body, tmp_path), tmp_path))
     assert "café ünïcödé ✓ acentuação preservada" in out
     assert "cafÃ©" not in out

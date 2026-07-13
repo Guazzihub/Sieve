@@ -10,17 +10,20 @@ FIXTURES = Path(__file__).parent / "fixtures"
 def run_hook(stdin_text: str, cwd) -> subprocess.CompletedProcess:
     return subprocess.run(
         [sys.executable, str(HOOK)],
-        input=stdin_text, capture_output=True, text=True, timeout=30, cwd=str(cwd),
+        input=stdin_text, capture_output=True, encoding="utf-8", timeout=30, cwd=str(cwd),
     )
 
 
 def payload(output: str, cwd) -> str:
     # Synthetic payload. MUST mirror the shape observed in payload_bash.json.
+    # ensure_ascii=False: Node's JSON.stringify (the real caller) emits raw UTF-8
+    # bytes for non-ASCII, not \uXXXX escapes. Escaping here would hide the
+    # cp1252 mojibake bug instead of reproducing it.
     return json.dumps({
         "tool_name": "Bash",
         "cwd": str(cwd),
         "tool_response": {"stdout": output, "stderr": ""},
-    })
+    }, ensure_ascii=False)
 
 
 def get_updated(proc):
@@ -104,3 +107,11 @@ def test_real_captured_payload_is_handled(tmp_path):
     assert p.returncode == 0
     if p.stdout:
         json.loads(p.stdout)
+
+
+def test_utf8_content_round_trips(tmp_path):
+    # Claude Code pipes UTF-8; accented/unicode content must survive byte-exact
+    body = "café ünïcödé ✓ acentuação preservada\n" * 60  # >1500 chars, no recognizer match
+    out = get_updated(run_hook(payload(body, tmp_path), tmp_path))
+    assert "café ünïcödé ✓ acentuação preservada" in out
+    assert "cafÃ©" not in out

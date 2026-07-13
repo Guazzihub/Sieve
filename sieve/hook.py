@@ -11,8 +11,6 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sanitize import sanitize
-from recognizers import RECOGNIZERS
 
 THRESHOLD = 1500  # below this, distilling isn't worth a footer
 
@@ -79,6 +77,11 @@ def log_stats(root, recognizer, chars_in, chars_out):
 
 
 def main():
+    sys.stdin.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8")
+    from sanitize import sanitize
+    from recognizers import RECOGNIZERS
+
     data = json.load(sys.stdin)
     if data.get("tool_name") != "Bash":
         return

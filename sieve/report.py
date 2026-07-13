@@ -17,6 +17,8 @@ def main(root="."):
                 rec = json.loads(line)
             except ValueError:
                 continue
+            if not isinstance(rec, dict):
+                continue
             n += 1
             ci, co = rec.get("chars_in", 0), rec.get("chars_out", 0)
             chars_in += ci

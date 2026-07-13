@@ -44,3 +44,16 @@ def test_corrupt_lines_skipped(tmp_path):
     )
     out = run_report(tmp_path)
     assert "jest" in out
+
+
+def test_valid_json_non_object_lines_skipped(tmp_path):
+    d = tmp_path / ".sieve"
+    d.mkdir()
+    (d / "stats.jsonl").write_text(
+        '{"ts":"t","recognizer":"jest","chars_in":4000,"chars_out":400}\n'
+        "5\n"
+        "null\n"
+        "[1,2]\n"
+    )
+    out = run_report(tmp_path)
+    assert "jest" in out

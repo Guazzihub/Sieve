@@ -4,6 +4,7 @@ A recognizer must only claim output it is SURE about (spec section 3).
 """
 import re
 
+_PYTEST_FINGERPRINT = re.compile(r"^=+ test session starts =+$|^collected \d+ items?\b", re.M)
 _PYTEST_SECTION = re.compile(r"^=+ (FAILURES|ERRORS) =+$", re.M)
 _PYTEST_SECTION_END = re.compile(r"^=+ (warnings summary|short test summary info) =+$")
 _PYTEST_SUMMARY = re.compile(r"^=+ .*\d+ (failed|error)s?.* =+$")
@@ -11,7 +12,9 @@ _PYTEST_FAIL_HEADER = re.compile(r"^_+ .+ _+$")
 _PYTEST_LOCATION = re.compile(r"^\S+\.py:\d+")
 
 
-def recognize_pytest(text: str):
+def recognize_pytest(text: str) -> str | None:
+    if not _PYTEST_FINGERPRINT.search(text):
+        return None  # no pytest session banner: refuse to claim it
     if not _PYTEST_SECTION.search(text):
         return None  # no failures section: either not pytest or all green — pass through
     keep = []
@@ -36,6 +39,6 @@ def recognize_pytest(text: str):
     return "\n".join(keep) if keep else None
 
 
-RECOGNIZERS = [
+RECOGNIZERS: list[tuple[str, callable]] = [
     ("pytest", recognize_pytest),
 ]

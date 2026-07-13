@@ -35,6 +35,12 @@ def test_pytest_reduction_is_real():
     assert len(out) < len(padded) * 0.2
 
 
+def test_pytest_declines_foreign_failures_banner():
+    # recognize-or-pass: an equals-banner alone must not claim the output
+    fake = "build step 1 ok\n==== FAILURES ====\n" + "debug line that must survive\n" * 40
+    assert recognize_pytest(fake) is None
+
+
 def test_pytest_declines_non_pytest_output():
     assert recognize_pytest("npm ERR! code ELIFECYCLE\nnpm ERR! errno 1\n" * 50) is None
 

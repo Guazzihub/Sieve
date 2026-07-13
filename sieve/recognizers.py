@@ -11,7 +11,7 @@ _PYTEST_SUMMARY = re.compile(r"^=+ .*\d+ (failed|error)s?.* =+$")
 _PYTEST_FAIL_HEADER = re.compile(r"^_+ .+ _+$")
 _PYTEST_LOCATION = re.compile(r"^\S+\.py:\d+")
 
-_JEST_SUMMARY = re.compile(r"^(Test Suites|Test Files|Tests|Snapshots|Time):\s")
+_JEST_SUMMARY = re.compile(r"^(Test Suites|Test Files|Tests|Snapshots|Time|Duration):\s")
 
 
 def recognize_pytest(text: str) -> str | None:

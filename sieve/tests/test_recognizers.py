@@ -77,3 +77,9 @@ def test_jest_reduction_is_real():
 
 def test_jest_declines_non_jest_output():
     assert recognize_jest("error TS2345: Argument of type 'string'...\n" * 100) is None
+
+
+def test_jest_summary_keeps_duration_line():
+    text = (FIXTURES / "jest_failures.txt").read_text(encoding="utf-8") + "Duration: 2.28 s\n"
+    out = recognize_jest(text)
+    assert "Duration: 2.28 s" in out

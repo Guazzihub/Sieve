@@ -85,6 +85,16 @@ def test_jest_summary_keeps_duration_line():
     assert "Duration: 2.28 s" in out
 
 
+def test_jest_declines_quoted_summary_line():
+    # a doc/log quoting one summary line must not be claimed
+    fake = (
+        "guide to reading CI output\n"
+        "Test Suites: 1 failed, 2 passed, 3 total\n"
+        + "regular doc line that must survive\n" * 60
+    )
+    assert recognize_jest(fake) is None
+
+
 def test_overflow_declines_below_limit():
     assert recognize_overflow("x" * 19999) is None
 

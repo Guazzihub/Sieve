@@ -46,8 +46,12 @@ def recognize_pytest(text: str) -> str | None:
 
 
 def recognize_jest(text: str) -> str | None:
+    # Two independent signals, like the pytest gate: a quoted summary line
+    # alone must not claim the output (recognize-or-pass).
     if not re.search(r"^(Test Suites|Test Files):\s", text, re.M):
-        return None  # signature line of jest/vitest runs; absent -> not ours
+        return None
+    if not re.search(r"^Tests:\s", text, re.M):
+        return None
     keep = []
     in_block = False
     blanks = 0

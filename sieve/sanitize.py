@@ -12,12 +12,13 @@ def sanitize(text: str) -> str:
     text = _ANSI.sub("", text)
     lines = []
     for line in text.split("\n"):
-        # \r rewrites the line in a terminal; only the last segment is visible.
-        # rstrip first so CRLF endings don't count as a rewrite.
-        line = line.rstrip()
+        # A single trailing \r is a CRLF line ending, not a rewrite: drop it
+        # before rewrite handling so "abc\r\n" keeps "abc".
+        line = line.removesuffix("\r")
         if "\r" in line:
-            line = line.rsplit("\r", 1)[-1].rstrip()
-        lines.append(line)
+            # \r rewrites the line in a terminal; only the last segment is visible.
+            line = line.rsplit("\r", 1)[-1]
+        lines.append(line.rstrip())
     out = "\n".join(lines)
     out = re.sub(r"\n{4,}", "\n\n", out)  # 3+ blank lines -> 1
     return out

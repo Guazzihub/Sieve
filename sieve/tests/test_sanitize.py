@@ -38,3 +38,12 @@ def test_two_blank_lines_untouched():
 def test_no_information_lost_on_plain_text():
     plain = "def foo():\n    return 1\n\nclass Bar:\n    pass\n"
     assert sanitize(plain) == plain
+
+
+def test_rewrite_ending_blank_yields_blank_line():
+    # spinner rewrote the line to whitespace: stale text must NOT survive
+    assert sanitize("abc\r   \ndef") == "\ndef"
+
+
+def test_trailing_lone_cr_treated_as_crlf():
+    assert sanitize("abc\r") == "abc"

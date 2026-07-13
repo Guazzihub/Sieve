@@ -97,7 +97,7 @@ def log_stats(d, cwd, recognizer, chars_in, chars_out):
 def main():
     sys.stdin.reconfigure(encoding="utf-8")
     sys.stdout.reconfigure(encoding="utf-8")
-    from sanitize import sanitize
+    from sanitize import sanitize, collapse_repeats
     from recognizers import RECOGNIZERS
 
     data = json.load(sys.stdin)
@@ -106,7 +106,7 @@ def main():
     raw = extract_output(data)
     if not raw:
         return
-    clean = sanitize(raw)
+    clean = collapse_repeats(sanitize(raw))
 
     if len(clean) < THRESHOLD:
         if clean != raw:

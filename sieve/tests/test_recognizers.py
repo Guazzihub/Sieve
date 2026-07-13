@@ -45,9 +45,11 @@ def test_pytest_declines_non_pytest_output():
     assert recognize_pytest("npm ERR! code ELIFECYCLE\nnpm ERR! errno 1\n" * 50) is None
 
 
-def test_pytest_declines_all_passed():
+def test_pytest_all_passed_distills_to_summary():
+    # v1.1: all-green runs distill to collected + summary (was: pass through)
     ok = "===== test session starts =====\ncollected 3 items\n\ntests/a.py ...  [100%]\n\n===== 3 passed in 0.1s ====="
-    assert recognize_pytest(ok) is None
+    out = recognize_pytest(ok)
+    assert out is not None and "3 passed" in out and "collected 3 items" in out
 
 
 def test_jest_keeps_failures_and_summary():
@@ -112,3 +114,133 @@ def test_overflow_keeps_head_and_tail():
 
 def test_overflow_is_last_recognizer():
     assert RECOGNIZERS[-1][0] == "overflow"
+
+
+# --- vitest ---
+
+from recognizers import recognize_vitest
+
+
+def test_vitest_keeps_failures_and_summary():
+    out = recognize_vitest((FIXTURES / "vitest_failures.txt").read_text(encoding="utf-8"))
+    assert out is not None
+    assert "× subtracts wrong on purpose" in out
+    assert "× divides wrong on purpose" in out
+    assert "FAIL  src/math.test.js > math > subtracts wrong on purpose" in out
+    assert "AssertionError: expected 3 to be 4" in out
+    assert "❯ src/math.test.js:6:58" in out
+    assert "Test Files  1 failed | 1 passed (2)" in out
+    assert "Duration" in out
+
+
+def test_vitest_keeps_assertion_diff_bodies():
+    out = recognize_vitest((FIXTURES / "vitest_failures.txt").read_text(encoding="utf-8"))
+    assert '"value": 3,' in out  # object diff content must survive
+
+
+def test_vitest_drops_noise():
+    out = recognize_vitest((FIXTURES / "vitest_failures.txt").read_text(encoding="utf-8"))
+    assert "✓ src/str.test.js" not in out
+    assert "Start at" not in out
+    assert "6|" not in out          # numbered code frames
+    assert "[1/2]" not in out       # block separators
+
+
+def test_vitest_green_distills_to_summary():
+    out = recognize_vitest((FIXTURES / "vitest_green.txt").read_text(encoding="utf-8"))
+    assert out is not None
+    assert "Test Files  1 passed (1)" in out
+    assert "Tests  2 passed (2)" in out
+    assert "✓ src/str.test.js" not in out
+
+
+def test_vitest_declines_single_signal():
+    fake = "docs about output\n Test Files  1 failed (2)\n" + "doc line\n" * 50
+    assert recognize_vitest(fake) is None
+
+
+def test_vitest_reduction_is_real():
+    text = (FIXTURES / "vitest_failures.txt").read_text(encoding="utf-8")
+    pad = " ✓ src/bulk.test.js (12 tests) 9ms\n" * 150
+    out = recognize_vitest(pad + text)
+    assert len(out) < len(pad + text) * 0.2
+
+
+# --- pytest all-green ---
+
+def test_pytest_green_distills_to_summary():
+    out = recognize_pytest((FIXTURES / "pytest_green.txt").read_text())
+    assert out is not None
+    assert "44 passed" in out
+    assert "collected 44 items" in out
+    assert "PASSED" not in out
+
+
+def test_pytest_summary_with_failures_but_no_section_declines():
+    # truncated/odd output: summary says failed but no FAILURES section -> pass through
+    odd = (
+        "===== test session starts =====\ncollected 3 items\n\n"
+        + "noise\n" * 60
+        + "===== 1 failed, 2 passed in 0.1s =====\n"
+    )
+    assert recognize_pytest(odd) is None
+
+
+# --- npm install ---
+
+from recognizers import recognize_npm
+
+
+def test_npm_keeps_warnings_summary_and_vulnerabilities():
+    out = recognize_npm((FIXTURES / "npm_install.txt").read_text())
+    assert out is not None
+    assert "npm warn deprecated request@2.88.2" in out
+    assert "added 47 packages, and audited 48 packages in 1s" in out
+    assert "5 vulnerabilities (3 moderate, 2 critical)" in out
+
+
+def test_npm_drops_prose():
+    out = recognize_npm((FIXTURES / "npm_install.txt").read_text())
+    assert "npm fund" not in out
+    assert "Some issues need review" not in out
+    assert "Run `npm audit` for details" not in out
+
+
+def test_npm_declines_without_second_signal():
+    # bare "added N packages in Ns" (no audit/warn/vulnerabilities) must not claim
+    fake = "added 44 packages in 6s\n" + "unrelated build output\n" * 80
+    assert recognize_npm(fake) is None
+
+
+# --- pip install ---
+
+from recognizers import recognize_pip
+
+
+def test_pip_keeps_success_line_only():
+    out = recognize_pip((FIXTURES / "pip_install.txt").read_text())
+    assert out is not None
+    assert "Successfully installed certifi-2026.6.17" in out
+    assert "Using cached" not in out
+    assert "Collecting" not in out
+
+
+def test_pip_keeps_errors_and_warnings():
+    text = (FIXTURES / "pip_install.txt").read_text()
+    text = text.replace(
+        "Installing collected packages:",
+        "WARNING: pip is being invoked by an old script wrapper.\nInstalling collected packages:",
+    )
+    out = recognize_pip(text)
+    assert "WARNING: pip is being invoked" in out
+
+
+def test_pip_declines_incomplete_install():
+    # failed install: Collecting present but never reached success -> pass through
+    fake = "Collecting somepkg\n  Downloading somepkg.tar.gz\n" + "  building wheel...\n" * 50 + "error: subprocess-exited-with-error\n"
+    assert recognize_pip(fake) is None
+
+
+def test_registry_order_specific_before_overflow():
+    names = [n for n, _ in RECOGNIZERS]
+    assert names == ["pytest", "jest", "vitest", "npm", "pip", "overflow"]

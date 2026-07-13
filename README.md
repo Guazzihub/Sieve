@@ -18,8 +18,11 @@ Two layers, with one non-negotiable rule between them:
 
 | Recognizer | Keeps | Drops |
 |---|---|---|
-| **pytest** | every failure with file:line, assertion details, final summary | dots of passing tests, platform header, warnings |
+| **pytest** | every failure with file:line, assertion details, final summary; all-green runs distill to `collected N` + summary | dots/`PASSED` lines, platform header, warnings |
 | **jest** | `FAIL` suites, every `✕` test, `●` failure blocks with expected/received, run summary | `PASS` suites, `✓` tests, stack-trace frames |
+| **vitest** | `FAIL` blocks with assertion + expected/received diff, `×` failing tests, `❯ file:line` locations, summary (`Test Files`, `Tests`, `Duration`) | `✓` files, numbered code frames, `Start at`, block separators |
+| **npm install** | `added/removed N packages…` summary, `npm warn`/`npm error` lines, vulnerabilities count | funding prose, `npm audit` boilerplate |
+| **pip install** | `Successfully installed …`, `ERROR:`/`WARNING:` lines | `Collecting`/`Downloading`/`Using cached` walls |
 | **overflow** | first 2,000 + last 6,000 chars of any output over 20,000 chars (errors live at the end) | the middle — with an explicit `[sieve: N middle lines elided …]` marker |
 
 **The rule: recognize-or-pass.** Two independent format signals are required before Sieve claims an output (e.g. a quoted `Test Suites:` line in a doc is not enough). If it isn't sure, it passes the output through untouched (minus the lossless cleanup). The worst case is "saved nothing" — never "cut the line you needed."
@@ -63,8 +66,8 @@ What we measured during development:
 ## What you lose (trade-offs, stated plainly)
 
 - **pytest "Captured stdout" sections are dropped** from distilled summaries. If a failing test's `print()` output is your main debugging tool, it lives only in the raw file (one `Read` away).
-- **Modern vitest default reporter is not recognized** (its summary lines use no colons). Vitest output passes through unfiltered — the cheap failure by design — until a dedicated recognizer lands. Jest and pytest are the proven distillers.
-- **Jest stack-trace frames (`at …`) are dropped** from failure blocks. The assertion and expected/received survive; the full trace is in the raw file.
+- **Jest stack-trace frames (`at …`) and vitest code frames are dropped** from failure blocks. The assertion, expected/received, and file:line survive; full traces are in the raw file.
+- **npm/pip install detail is reduced to outcomes**: the per-package `Collecting`/`Downloading` walls and npm funding prose go; the installed-versions summary, every warning, and every error stay.
 - **Raw files accumulate** in the plugin data directory. They're the safety net, and they're safe to delete anytime (`raw/` next to `stats.jsonl`).
 - **A footer is appended** to filtered output (~25 tokens). Sieve guarantees the net result is never larger than the original — when cleanup gains less than the footer costs, it stays silent and the original passes untouched.
 
@@ -82,10 +85,10 @@ If Python is missing entirely, the hook errors, Claude Code keeps the original o
 ## Development
 
 ```bash
-python -m pytest sieve/tests/ -v   # 44 tests
+python -m pytest sieve/tests/ -v   # 65 tests
 ```
 
-The test suite includes a fixture of a real captured `PostToolUse` payload (the stdin format was verified empirically, not assumed), lossless-property tests, false-positive ("recognize-or-pass") decline tests for every recognizer, and robustness tests (empty stdin, malformed JSON, binary garbage → always exit 0, always silent).
+Every recognizer fixture is real captured output (vitest 4.1.10, npm 11, pip 26, pytest 9 — actually executed, not typed from memory), and the stdin payload fixture was captured from a live Claude Code session. The suite includes lossless-property tests, false-positive ("recognize-or-pass") decline tests for every recognizer, and robustness tests (empty stdin, malformed JSON, binary garbage → always exit 0, always silent).
 
 Adding a recognizer = adding one function `(sanitized_text) -> summary | None` to `sieve/recognizers.py` and registering it before `overflow`. It must refuse anything it isn't sure about — two independent format signals is the house standard.
 

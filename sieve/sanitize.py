@@ -22,3 +22,27 @@ def sanitize(text: str) -> str:
     out = "\n".join(lines)
     out = re.sub(r"\n{4,}", "\n\n", out)  # 3+ blank lines -> 1
     return out
+
+
+def collapse_repeats(text: str, min_run: int = 5) -> str:
+    """Layer 1.5: collapse runs of consecutive identical lines to one line
+    plus an exact-count marker. Semantically lossless: only consecutive,
+    never blank lines, and only when the marker is smaller than what it
+    replaces (the output can never grow)."""
+    lines = text.split("\n")
+    out = []
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        j = i + 1
+        while j < len(lines) and lines[j] == line:
+            j += 1
+        extra = j - i - 1  # repeats beyond the first occurrence
+        marker = f"[sieve: previous line repeated {extra} more times]"
+        if (j - i) >= min_run and line.strip() and extra * (len(line) + 1) > len(marker):
+            out.append(line)
+            out.append(marker)
+        else:
+            out.extend(lines[i:j])
+        i = j
+    return "\n".join(out)

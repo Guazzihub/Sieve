@@ -18,11 +18,25 @@ _HEAD = 2000
 _TAIL = 6000
 
 
+_PYTEST_GREEN = re.compile(r"^=+ [^=\n]*\d+ passed[^=\n]* =+\s*$", re.M)
+_PYTEST_COLLECTED = re.compile(r"^(?:collecting .*?)?collected \d+ items?\b")
+
+
 def recognize_pytest(text: str) -> str | None:
     if not _PYTEST_FINGERPRINT.search(text):
         return None  # no pytest session banner: refuse to claim it
     if not _PYTEST_SECTION.search(text):
-        return None  # no failures section: either not pytest or all green — pass through
+        # No failures section. All-green runs (the verbose -v case) distill to
+        # collected + summary; anything ambiguous (summary mentions failures
+        # we can't see, or no clean summary at all) passes through.
+        m = _PYTEST_GREEN.search(text)
+        if m and "failed" not in m.group(0) and "error" not in m.group(0):
+            keep = [
+                line for line in text.splitlines()
+                if _PYTEST_COLLECTED.match(line) or _PYTEST_GREEN.match(line)
+            ]
+            return "\n".join(keep) if keep else None
+        return None
     keep = []
     in_failures = False
     for line in text.splitlines():
@@ -84,6 +98,70 @@ def recognize_jest(text: str) -> str | None:
     return "\n".join(keep) if keep else None
 
 
+# vitest default reporter (v1-4): no-colon, space-aligned summary lines.
+_VITEST_FILES = re.compile(r"^\s*Test Files\s+\d", re.M)
+_VITEST_TESTS = re.compile(r"^\s*Tests\s+\d", re.M)
+_VITEST_SUMMARY = re.compile(r"^\s*(Test Files|Tests|Duration)\s+\S")
+_VITEST_CODE_FRAME = re.compile(r"^\s*\d+\||^\s+\|")  # "  6| code" and "   |   ^"
+
+
+def recognize_vitest(text: str) -> str | None:
+    # Two independent signals (house standard): both summary lines present.
+    if not _VITEST_FILES.search(text) or not _VITEST_TESTS.search(text):
+        return None
+    keep = []
+    in_block = False
+    for line in text.splitlines():
+        s = line.strip()
+        if s.startswith("FAIL"):
+            in_block = True
+            keep.append("")
+            keep.append(line)
+            continue
+        if in_block:
+            if s.startswith("⎯"):  # block separator ends the failure block
+                in_block = False
+                continue
+            if _VITEST_CODE_FRAME.match(line) or s == "":
+                continue  # numbered code frames / spacing: raw has them
+            keep.append(line)
+            continue
+        if "×" in line:  # individual failing test names in the file listing
+            keep.append(line)
+        elif _VITEST_SUMMARY.match(line) and "Start at" not in line:
+            keep.append(line)
+    return "\n".join(keep) if keep else None
+
+
+# npm install: summary line plus at least one independent second signal.
+_NPM_SUMMARY = re.compile(r"^(added|removed|changed|up to date)\b.*\d+ package", re.M)
+_NPM_SECOND = re.compile(r"^npm (warn|error|ERR!)|^\d+ vulnerabilit|looking for funding", re.M | re.I)
+_NPM_KEEP = re.compile(r"^npm (warn|error|ERR!)|^\d+ vulnerabilit", re.I)
+
+
+def recognize_npm(text: str) -> str | None:
+    if not _NPM_SUMMARY.search(text) or not _NPM_SECOND.search(text):
+        return None
+    keep = [
+        line for line in text.splitlines()
+        if _NPM_KEEP.match(line) or _NPM_SUMMARY.match(line)
+    ]
+    return "\n".join(keep) if keep else None
+
+
+# pip install: Collecting lines plus a completed-install signal.
+_PIP_COLLECTING = re.compile(r"^Collecting \S", re.M)
+_PIP_DONE = re.compile(r"^Successfully installed \S|^Installing collected packages:", re.M)
+_PIP_KEEP = re.compile(r"^Successfully installed |^ERROR[: ]|^WARNING[: ]")
+
+
+def recognize_pip(text: str) -> str | None:
+    if not _PIP_COLLECTING.search(text) or not _PIP_DONE.search(text):
+        return None
+    keep = [line for line in text.splitlines() if _PIP_KEEP.match(line)]
+    return "\n".join(keep) if keep else None
+
+
 def recognize_overflow(text: str) -> str | None:
     if len(text) <= TRUNCATE_AT:
         return None
@@ -99,5 +177,8 @@ def recognize_overflow(text: str) -> str | None:
 RECOGNIZERS: list[tuple[str, callable]] = [
     ("pytest", recognize_pytest),
     ("jest", recognize_jest),
+    ("vitest", recognize_vitest),
+    ("npm", recognize_npm),
+    ("pip", recognize_pip),
     ("overflow", recognize_overflow),
 ]

@@ -47,3 +47,43 @@ def test_rewrite_ending_blank_yields_blank_line():
 
 def test_trailing_lone_cr_treated_as_crlf():
     assert sanitize("abc\r") == "abc"
+
+
+# --- layer 1.5: consecutive duplicate-line collapse (semantically lossless) ---
+
+from sanitize import collapse_repeats
+
+
+def test_collapse_long_run_keeps_exact_count():
+    text = "start\n" + "same warning line here\n" * 50 + "end\n"
+    out = collapse_repeats(text)
+    assert out.splitlines().count("same warning line here") == 1
+    assert "[sieve: previous line repeated 49 more times]" in out
+    assert out.startswith("start\n")
+    assert "end" in out
+
+
+def test_collapse_short_runs_untouched():
+    text = "a line\n" * 4 + "other\n"
+    assert collapse_repeats(text) == text
+
+
+def test_collapse_nonconsecutive_untouched():
+    text = "x\ny\n" * 10
+    assert collapse_repeats(text) == text
+
+
+def test_collapse_never_grows_output():
+    # run long enough to trigger, but marker would cost more than it saves -> untouched
+    text = "x\n" * 6 + "end\n"
+    out = collapse_repeats(text)
+    assert out == text
+    # and for any run length, output must never be larger than input
+    for n in range(1, 40):
+        t = "ab\n" * n
+        assert len(collapse_repeats(t)) <= len(t)
+
+
+def test_collapse_blank_lines_untouched():
+    text = "a" + "\n" * 10 + "b"
+    assert collapse_repeats(text) == text

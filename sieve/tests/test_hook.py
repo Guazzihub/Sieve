@@ -68,18 +68,29 @@ def test_small_dirty_output_sanitized_only(tmp_path):
 
 
 def test_unrecognized_large_output_passes_sanitized(tmp_path):
-    body = "\x1b[33msome unknown tool format line\x1b[0m     \n" * 100  # ~3000 chars, no recognizer match
+    # distinct lines (so layer 1.5 can't collapse them), dirty enough to gain
+    body = "".join(f"\x1b[33mline {i} of some unknown tool format\x1b[0m     \n" for i in range(100))
     out = get_updated(run_hook(payload(body, tmp_path), tmp_path))
     # recognize-or-pass: every content line survives
-    assert out.count("some unknown tool format line") == 100
+    assert out.count("of some unknown tool format") == 100
 
 
 def test_never_emits_larger_than_original(tmp_path):
-    # large, unrecognized, already clean: footer would only ADD size -> silence
-    body = "clean line with no junk at all\n" * 120
+    # large, unrecognized, already clean, all lines DISTINCT (nothing for any
+    # layer to gain): footer would only ADD size -> silence
+    body = "".join(f"clean distinct line {i} with no junk\n" for i in range(60))
     p = run_hook(payload(body, tmp_path), tmp_path)
     assert p.returncode == 0 and p.stdout == ""
     assert not list((tmp_path / ".sieve" / "raw").glob("*.txt"))  # no stray raw
+
+
+def test_repeated_line_spam_collapses(tmp_path):
+    # layer 1.5 live: log spam collapses with an exact count, footer present
+    body = "prologue\n" + "WARNING: connection pool exhausted, retrying\n" * 200 + "epilogue\n"
+    out = get_updated(run_hook(payload(body, tmp_path), tmp_path))
+    assert out.splitlines().count("WARNING: connection pool exhausted, retrying") == 1
+    assert "[sieve: previous line repeated 199 more times]" in out
+    assert "prologue" in out and "epilogue" in out
 
 
 def test_pytest_output_is_distilled_with_footer(tmp_path):

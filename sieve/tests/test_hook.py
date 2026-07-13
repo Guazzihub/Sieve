@@ -1,0 +1,106 @@
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+HOOK = Path(__file__).resolve().parents[1] / "hook.py"
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def run_hook(stdin_text: str, cwd) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, str(HOOK)],
+        input=stdin_text, capture_output=True, text=True, timeout=30, cwd=str(cwd),
+    )
+
+
+def payload(output: str, cwd) -> str:
+    # Synthetic payload. MUST mirror the shape observed in payload_bash.json.
+    return json.dumps({
+        "tool_name": "Bash",
+        "cwd": str(cwd),
+        "tool_response": {"stdout": output, "stderr": ""},
+    })
+
+
+def get_updated(proc):
+    body = json.loads(proc.stdout)
+    return body["hookSpecificOutput"]["updatedToolOutput"]
+
+
+# --- robustness: every failure mode exits 0 with empty stdout ---
+
+def test_empty_stdin_is_silent(tmp_path):
+    p = run_hook("", tmp_path)
+    assert p.returncode == 0 and p.stdout == ""
+
+
+def test_malformed_json_is_silent(tmp_path):
+    p = run_hook("{not json", tmp_path)
+    assert p.returncode == 0 and p.stdout == ""
+
+
+def test_non_bash_tool_is_silent(tmp_path):
+    p = run_hook(json.dumps({"tool_name": "Read", "tool_response": "x" * 9000}), tmp_path)
+    assert p.returncode == 0 and p.stdout == ""
+
+
+def test_binary_garbage_output_is_silent_or_valid(tmp_path):
+    p = run_hook(payload("\x00\xff\x00garbage" * 1000, tmp_path), tmp_path)
+    assert p.returncode == 0
+    if p.stdout:
+        json.loads(p.stdout)  # if it says anything, it must be valid JSON
+
+
+# --- behavior ---
+
+def test_small_clean_output_untouched(tmp_path):
+    p = run_hook(payload("ok\n", tmp_path), tmp_path)
+    assert p.returncode == 0 and p.stdout == ""  # nothing to change: stay silent
+
+
+def test_small_dirty_output_sanitized_only(tmp_path):
+    p = run_hook(payload("\x1b[32mok\x1b[0m\n", tmp_path), tmp_path)
+    assert get_updated(p) == "ok\n"
+
+
+def test_unrecognized_large_output_passes_sanitized(tmp_path):
+    body = "some unknown tool format line\n" * 100  # ~3000 chars, no recognizer match
+    out = get_updated(run_hook(payload(body, tmp_path), tmp_path))
+    # recognize-or-pass: every content line survives
+    assert out.count("some unknown tool format line") == 100
+
+
+def test_pytest_output_is_distilled_with_footer(tmp_path):
+    text = (FIXTURES / "pytest_failures.txt").read_text()
+    pad = "tests/test_bulk.py ................                       [ 50%]\n" * 100
+    padded = text.replace("collected 44 items\n", "collected 44 items\n" + pad)
+    out = get_updated(run_hook(payload(padded, tmp_path), tmp_path))
+    assert "2 failed, 42 passed" in out
+    assert "[sieve:pytest]" in out
+    assert "(est.)" in out
+    assert ".sieve" in out  # footer points at the raw file
+    raw_files = list((tmp_path / ".sieve" / "raw").glob("*.txt"))
+    assert len(raw_files) == 1
+    assert raw_files[0].read_text(encoding="utf-8") == padded  # raw is the ORIGINAL
+
+
+def test_stats_line_written(tmp_path):
+    text = (FIXTURES / "pytest_failures.txt").read_text()
+    pad = "tests/test_bulk.py ......                                 [ 50%]\n" * 100
+    padded = text.replace("collected 44 items\n", "collected 44 items\n" + pad)
+    run_hook(payload(padded, tmp_path), tmp_path)
+    lines = (tmp_path / ".sieve" / "stats.jsonl").read_text().strip().splitlines()
+    rec = json.loads(lines[-1])
+    assert rec["recognizer"] == "pytest"
+    assert rec["chars_in"] > rec["chars_out"] > 0
+    assert "ts" in rec
+
+
+def test_real_captured_payload_is_handled(tmp_path):
+    """The Task-1 fixture: the hook must at minimum not crash on the real thing."""
+    real = (FIXTURES / "payload_bash.json").read_text(encoding="utf-8")
+    p = run_hook(real, tmp_path)
+    assert p.returncode == 0
+    if p.stdout:
+        json.loads(p.stdout)

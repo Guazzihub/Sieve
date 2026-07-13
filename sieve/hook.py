@@ -1,0 +1,120 @@
+"""sieve PostToolUse hook. stdin: hook JSON. stdout: updatedToolOutput JSON, or nothing.
+
+Failure contract (spec section 8): ANY error -> print nothing, exit 0.
+Claude Code then uses the original output. The worst case is "saved nothing",
+never "broke the session".
+"""
+import hashlib
+import json
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from sanitize import sanitize
+from recognizers import RECOGNIZERS
+
+THRESHOLD = 1500  # below this, distilling isn't worth a footer
+
+
+def extract_output(data):
+    """Locate the Bash output text inside tool_response.
+
+    Shapes verified against sieve/tests/fixtures/payload_bash.json (Task 1):
+    tool_response is a dict with stdout/stderr/interrupted/isImage/noOutputExpected.
+    The string and list-of-blocks branches are kept for forward compatibility
+    with other plausible payload shapes; unknown shape -> None -> stay silent
+    (recognize-or-pass).
+    """
+    tr = data.get("tool_response")
+    if isinstance(tr, str):
+        return tr
+    if isinstance(tr, dict):
+        parts = [tr.get("stdout") or "", tr.get("stderr") or ""]
+        if any(parts):
+            return "\n".join(p for p in parts if p)
+        if isinstance(tr.get("output"), str):
+            return tr["output"]
+        return None
+    if isinstance(tr, list):
+        texts = [
+            b.get("text", "") for b in tr
+            if isinstance(b, dict) and b.get("type") == "text"
+        ]
+        return "\n".join(texts) if texts else None
+    return None
+
+
+def emit(text):
+    json.dump(
+        {"hookSpecificOutput": {"hookEventName": "PostToolUse", "updatedToolOutput": text}},
+        sys.stdout,
+    )
+
+
+def save_raw(root, raw):
+    d = os.path.join(root, ".sieve", "raw")
+    os.makedirs(d, exist_ok=True)
+    digest = hashlib.sha1(raw.encode("utf-8", "replace")).hexdigest()[:8]
+    path = os.path.join(d, f"{time.strftime('%Y%m%d-%H%M%S')}-{digest}.txt")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(raw)
+    return path
+
+
+def log_stats(root, recognizer, chars_in, chars_out):
+    try:
+        d = os.path.join(root, ".sieve")
+        os.makedirs(d, exist_ok=True)
+        rec = {
+            "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "recognizer": recognizer,
+            "chars_in": chars_in,
+            "chars_out": chars_out,
+        }
+        with open(os.path.join(d, "stats.jsonl"), "a", encoding="utf-8") as f:
+            f.write(json.dumps(rec) + "\n")
+    except Exception:
+        pass  # stats are nice-to-have; never block the emission over them
+
+
+def main():
+    data = json.load(sys.stdin)
+    if data.get("tool_name") != "Bash":
+        return
+    raw = extract_output(data)
+    if not raw:
+        return
+    clean = sanitize(raw)
+
+    if len(clean) < THRESHOLD:
+        if clean != raw:
+            emit(clean)  # lossless cleanup only; no footer, no raw file needed
+        return
+
+    name = "sanitize"
+    out = clean
+    for rec_name, fn in RECOGNIZERS:
+        summary = fn(clean)
+        if summary is not None:
+            name, out = rec_name, summary
+            break
+
+    # Safety net first: no saved raw -> no cut. save_raw raising lands in the
+    # top-level except, we emit nothing, the original passes untouched.
+    cwd = data.get("cwd") or os.getcwd()
+    raw_path = save_raw(cwd, raw)
+
+    saved_tokens = max(0, len(raw) - len(out)) // 4
+    footer = f"\n---\n[sieve:{name}] ~{saved_tokens} tokens economizados (est.) | raw: {raw_path}"
+    final = out + footer
+    log_stats(cwd, name, len(raw), len(final))
+    emit(final)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        pass
+    sys.exit(0)

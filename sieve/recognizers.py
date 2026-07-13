@@ -11,6 +11,8 @@ _PYTEST_SUMMARY = re.compile(r"^=+ .*\d+ (failed|error)s?.* =+$")
 _PYTEST_FAIL_HEADER = re.compile(r"^_+ .+ _+$")
 _PYTEST_LOCATION = re.compile(r"^\S+\.py:\d+")
 
+_JEST_SUMMARY = re.compile(r"^(Test Suites|Test Files|Tests|Snapshots|Time):\s")
+
 
 def recognize_pytest(text: str) -> str | None:
     if not _PYTEST_FINGERPRINT.search(text):
@@ -39,6 +41,42 @@ def recognize_pytest(text: str) -> str | None:
     return "\n".join(keep) if keep else None
 
 
+def recognize_jest(text: str) -> str | None:
+    if not re.search(r"^(Test Suites|Test Files):\s", text, re.M):
+        return None  # signature line of jest/vitest runs; absent -> not ours
+    keep = []
+    in_block = False
+    blanks = 0
+    for line in text.splitlines():
+        s = line.strip()
+        if re.match(r"^(FAIL|PASS)\b", s):
+            in_block = False
+            if s.startswith("FAIL"):
+                keep.append(line)
+            continue
+        if s.startswith("●"):
+            in_block = True
+            blanks = 0
+            keep.append("")
+            keep.append(line)
+            continue
+        if in_block:
+            if s.startswith("at "):  # stack frames: noise, raw file has them
+                continue
+            if s == "":
+                blanks += 1
+                if blanks >= 2:
+                    in_block = False
+                continue
+            blanks = 0
+            keep.append(line)
+            continue
+        if "✕" in line or _JEST_SUMMARY.match(s):
+            keep.append(line)
+    return "\n".join(keep) if keep else None
+
+
 RECOGNIZERS: list[tuple[str, callable]] = [
     ("pytest", recognize_pytest),
+    ("jest", recognize_jest),
 ]

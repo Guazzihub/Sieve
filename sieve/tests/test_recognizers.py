@@ -2,7 +2,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from recognizers import recognize_pytest
+from recognizers import recognize_pytest, recognize_jest
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -48,3 +48,32 @@ def test_pytest_declines_non_pytest_output():
 def test_pytest_declines_all_passed():
     ok = "===== test session starts =====\ncollected 3 items\n\ntests/a.py ...  [100%]\n\n===== 3 passed in 0.1s ====="
     assert recognize_pytest(ok) is None
+
+
+def test_jest_keeps_failures_and_summary():
+    out = recognize_jest((FIXTURES / "jest_failures.txt").read_text(encoding="utf-8"))
+    assert out is not None
+    assert "FAIL src/components/Login.test.tsx" in out
+    assert "✕ submits credentials" in out
+    assert "✕ shows error on 401" in out
+    assert "● Login › submits credentials" in out
+    assert 'Expected: {"password": "s3cret", "user": "ana"}' in out
+    assert "Tests:       2 failed, 38 passed, 40 total" in out
+
+
+def test_jest_drops_noise():
+    out = recognize_jest((FIXTURES / "jest_failures.txt").read_text(encoding="utf-8"))
+    assert "PASS src/utils/format.test.ts" not in out
+    assert "processTicksAndRejections" not in out
+    assert "✓ refreshes token on expiry" not in out
+
+
+def test_jest_reduction_is_real():
+    text = (FIXTURES / "jest_failures.txt").read_text(encoding="utf-8")
+    pad = "PASS src/bulk/case.test.ts\n    ✓ handles input (3 ms)\n" * 150
+    out = recognize_jest(pad + text)
+    assert len(out) < len(pad + text) * 0.2
+
+
+def test_jest_declines_non_jest_output():
+    assert recognize_jest("error TS2345: Argument of type 'string'...\n" * 100) is None

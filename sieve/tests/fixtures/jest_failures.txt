@@ -1,0 +1,37 @@
+PASS src/utils/format.test.ts
+PASS src/hooks/useAuth.test.ts
+  useAuth
+    ✓ returns null when logged out (12 ms)
+    ✓ refreshes token on expiry (48 ms)
+FAIL src/components/Login.test.tsx
+  Login
+    ✓ renders the form (33 ms)
+    ✕ submits credentials (61 ms)
+    ✕ shows error on 401 (17 ms)
+
+  ● Login › submits credentials
+
+    expect(jest.fn()).toHaveBeenCalledWith(expected)
+
+    Expected: {"password": "s3cret", "user": "ana"}
+    Received: {"password": "s3cret"}
+
+      45 |     fireEvent.click(button);
+    > 46 |     expect(api.login).toHaveBeenCalledWith(payload);
+         |                       ^
+      47 |   });
+
+      at Object.<anonymous> (src/components/Login.test.tsx:46:23)
+      at processTicksAndRejections (node:internal/process/task_queues:95:5)
+
+  ● Login › shows error on 401
+
+    Unable to find an element with the text: /invalid credentials/i
+
+      at Object.<anonymous> (src/components/Login.test.tsx:59:18)
+
+Test Suites: 1 failed, 2 passed, 3 total
+Tests:       2 failed, 38 passed, 40 total
+Snapshots:   0 total
+Time:        4.812 s
+Ran all test suites.

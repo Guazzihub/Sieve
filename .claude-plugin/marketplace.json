@@ -1,0 +1,15 @@
+{
+  "name": "sieve",
+  "owner": {
+    "name": "Matheus Guazzi",
+    "url": "https://github.com/Guazzihub"
+  },
+  "plugins": [
+    {
+      "name": "sieve",
+      "source": "./",
+      "description": "Filters noisy Bash tool output before it enters the model's context. Lossless cleanup always; lossy distillation only for recognized formats (pytest, jest); raw always on disk; savings measured."
+    }
+  ],
+  "description": "Home of the sieve plugin: filters noisy Bash tool output before it reaches the model, saving tokens with a hard no-loss guarantee (raw always on disk)."
+}

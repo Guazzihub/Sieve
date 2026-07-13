@@ -10,7 +10,7 @@ You pay tokens for what enters the context window, not for what executes. A fail
 
 ## How it works
 
-Two layers, with one non-negotiable rule between them:
+Three layers, with one non-negotiable rule underneath them:
 
 **Layer 1 — Sanitizer (lossless, runs on everything).** Strips what provably carries no information: ANSI escape codes, `\r`-rewritten progress bars and spinners (keeps only what a terminal would actually display), trailing whitespace, runs of blank lines. Safe on any output, recognized or not.
 

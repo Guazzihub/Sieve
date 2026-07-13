@@ -105,8 +105,13 @@ _VITEST_SUMMARY = re.compile(r"^\s*(Test Files|Tests|Duration)\s+\S")
 _VITEST_CODE_FRAME = re.compile(r"^\s*\d+\||^\s+\|")  # "  6| code" and "   |   ^"
 
 
+_VITEST_RUN = re.compile(r"^\s*RUN\s+v\d", re.M)
+
+
 def recognize_vitest(text: str) -> str | None:
-    # Two independent signals (house standard): both summary lines present.
+    # Three independent signals: RUN banner (fingerprint) + both summary lines.
+    if not _VITEST_RUN.search(text):
+        return None
     if not _VITEST_FILES.search(text) or not _VITEST_TESTS.search(text):
         return None
     keep = []
@@ -135,8 +140,8 @@ def recognize_vitest(text: str) -> str | None:
 
 # npm install: summary line plus at least one independent second signal.
 _NPM_SUMMARY = re.compile(r"^(added|removed|changed|up to date)\b.*\d+ package", re.M)
-_NPM_SECOND = re.compile(r"^npm (warn|error|ERR!)|^\d+ vulnerabilit|looking for funding", re.M | re.I)
-_NPM_KEEP = re.compile(r"^npm (warn|error|ERR!)|^\d+ vulnerabilit", re.I)
+_NPM_SECOND = re.compile(r"^npm (warn|error|ERR!)|^\d+ vulnerabilit|^found \d+ vulnerabilit|looking for funding", re.M | re.I)
+_NPM_KEEP = re.compile(r"^npm (warn|error|ERR!)|^\d+ vulnerabilit|^found \d+ vulnerabilit", re.I)
 
 
 def recognize_npm(text: str) -> str | None:
@@ -152,7 +157,7 @@ def recognize_npm(text: str) -> str | None:
 # pip install: Collecting lines plus a completed-install signal.
 _PIP_COLLECTING = re.compile(r"^Collecting \S", re.M)
 _PIP_DONE = re.compile(r"^Successfully installed \S|^Installing collected packages:", re.M)
-_PIP_KEEP = re.compile(r"^Successfully installed |^ERROR[: ]|^WARNING[: ]")
+_PIP_KEEP = re.compile(r"^Successfully installed |^ERROR[: ]|^WARNING[: ]|^\S+ \S+ requires ")
 
 
 def recognize_pip(text: str) -> str | None:

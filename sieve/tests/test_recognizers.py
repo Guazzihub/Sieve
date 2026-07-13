@@ -244,3 +244,39 @@ def test_pip_declines_incomplete_install():
 def test_registry_order_specific_before_overflow():
     names = [n for n, _ in RECOGNIZERS]
     assert names == ["pytest", "jest", "vitest", "npm", "pip", "overflow"]
+
+
+# --- review-round fixes ---
+
+def test_vitest_declines_without_run_banner():
+    # both summary lines quoted in a doc, but no RUN banner -> not claimed
+    fake = (
+        "notes about vitest output:\n Test Files  1 passed (1)\n      Tests  2 passed (2)\n"
+        + "doc content that must survive\n" * 50
+    )
+    assert recognize_vitest(fake) is None
+
+
+def test_npm_clean_install_with_zero_vulns_is_claimed():
+    fake = (
+        "added 12 packages, and audited 13 packages in 2s\n\n"
+        + "found 0 vulnerabilities\n"
+        + "verbose resolution detail line\n" * 60
+    )
+    out = recognize_npm(fake)
+    assert out is not None
+    assert "added 12 packages" in out
+    assert "found 0 vulnerabilities" in out
+    assert "verbose resolution detail" not in out
+
+
+def test_pip_resolver_conflict_lines_survive():
+    text = (FIXTURES / "pip_install.txt").read_text().replace(
+        "Successfully installed",
+        "ERROR: pip's dependency resolver does not currently take into account all the packages that are installed.\n"
+        "somepkg 1.0 requires foo<2, but you have foo 3.0 which is incompatible.\n"
+        "Successfully installed",
+    )
+    out = recognize_pip(text)
+    assert "dependency resolver" in out
+    assert "somepkg 1.0 requires foo<2" in out

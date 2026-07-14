@@ -14,6 +14,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 THRESHOLD = 1500  # below this, distilling isn't worth a footer
 
+# The harness truncates inline tool output at this many chars (verified in the
+# v2.1.206 binary and live: raw arrives at exactly 30,000), persists the full
+# output itself and shows the model a short preview. Our emission is discarded
+# there, so filtering would only log savings that never reached the context.
+HARNESS_CEILING = 30000
+
 
 def extract_output(data):
     """Locate the Bash output text inside tool_response.
@@ -131,8 +137,15 @@ def main():
     if data.get("tool_name") != "Bash":
         return
     tr = data.get("tool_response")
-    if isinstance(tr, dict) and tr.get("isImage"):
-        return  # stdout is image data: filtering would corrupt it, never touch
+    if isinstance(tr, dict):
+        if tr.get("isImage"):
+            return  # stdout is image data: filtering would corrupt it
+        if (
+            tr.get("persistedOutputPath") or tr.get("rawOutputPath")
+            or len(tr.get("stdout") or "") >= HARNESS_CEILING
+            or len(tr.get("stderr") or "") >= HARNESS_CEILING
+        ):
+            return  # harness already truncated/persisted: emission is discarded
     raw = extract_output(data)
     if not raw:
         return
@@ -161,7 +174,10 @@ def main():
     d = data_dir(sys.argv, cwd)
     raw_path = save_raw(d, raw)
 
-    saved_tokens = max(0, len(raw) - len(out)) // 4
+    # Two passes so the declared saving discounts the footer's own cost and
+    # matches what /sieve:report will sum (live test caught the ~10% gap).
+    footer = f"\n---\n[sieve:{name}] ~0 tokens saved (est.) | raw: {raw_path}"
+    saved_tokens = max(0, len(raw) - len(out) - len(footer)) // 4
     footer = f"\n---\n[sieve:{name}] ~{saved_tokens} tokens saved (est.) | raw: {raw_path}"
     final = out + footer
 

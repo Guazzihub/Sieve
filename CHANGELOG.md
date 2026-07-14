@@ -2,6 +2,20 @@
 
 All notable changes to Sieve. Versions follow [semver](https://semver.org); users receive updates when the version in `plugin.json` is bumped.
 
+## 1.4.1 - 2026-07-14
+
+Response to the first full scripted live test ([report](docs/2026-07-14-teste-ao-vivo-v1.4.md)): every claim exercised against the real harness, by the model itself.
+
+### Fixed
+- **No more phantom stats at the harness ceiling.** The harness truncates inline output at 30,000 chars, persists the full version and discards any hook replacement; Sieve was still emitting and logging the "savings". The hook now detects the ceiling (or a `persistedOutputPath`/`rawOutputPath` field) and stays fully silent: no footer, no raw, no stats.
+- **Overflow elision cuts on whole lines.** The head/tail boundaries snapped mid-line, which read as corruption; both now end/start at line breaks.
+- **The footer discounts its own cost.** Declared savings ran ~10% above what `/sieve:report` summed because the footer's own length was not subtracted; the two numbers now agree.
+
+### Documented (harness limits found live, not fixable from a plugin)
+- Commands that exit non-zero are never filtered: `PostToolUse` only fires on success, and the failure-side event cannot replace output. Breaking test runs arrive raw: zero savings, full fidelity.
+- The overflow distiller's useful zone is ~20,000 to ~30,000 chars (the harness owns everything above).
+- README "Real results" now leads with the live session numbers: ~22,430 estimated tokens saved across 10 real outputs.
+
 ## 1.4.0 - 2026-07-14
 
 ### Added

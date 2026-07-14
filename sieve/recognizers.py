@@ -339,8 +339,17 @@ _RESCUE_MAX = 20
 def recognize_overflow(text: str) -> str | None:
     if len(text) <= TRUNCATE_AT:
         return None
-    head, tail = text[:_HEAD], text[-_TAIL:]
-    middle = text[_HEAD:-_TAIL]
+    # Snap both boundaries to whole lines: a cut mid-line reads as corruption
+    # (live-test finding). No newline nearby -> keep the raw char boundary.
+    head = text[:_HEAD]
+    nl = head.rfind("\n")
+    if nl != -1:
+        head = head[:nl + 1]
+    tail = text[len(text) - _TAIL:]
+    nl = tail.find("\n")
+    if nl != -1:
+        tail = tail[nl + 1:]
+    middle = text[len(head):len(text) - len(tail)]
     elided = middle.count("\n")
     # Audit P3: the model can't ask for what it can't see — rescue error-like
     # lines from the cut so the elided middle at least signals its failures.

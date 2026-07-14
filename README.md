@@ -29,7 +29,7 @@ Three layers, with one non-negotiable rule underneath them.
 | **tsc** (`--pretty`, the default) | every `file:line:col - error TSxxxx` line, nested notes, `Found N errors` | source-line echoes and `~~~` squiggles (reconstructible from file:line) |
 | **npm install** | `added/removed N packages` summary, `npm warn`/`npm error` lines, vulnerabilities count | funding prose, `npm audit` boilerplate |
 | **pip install** | `Successfully installed ...`, `ERROR:`/`WARNING:` lines | `Collecting`/`Downloading`/`Using cached` walls |
-| **overflow** | first 2,000 + last 6,000 chars of any output over 20,000 chars (errors live at the end) | the middle, with an explicit `[sieve: N middle lines elided]` marker |
+| **overflow** | first ~2,000 + last ~6,000 chars of any output over 20,000 chars, cut on whole lines (errors live at the end) | the middle, with an explicit `[sieve: N middle lines elided]` marker |
 
 **The rule: recognize-or-pass.** Two independent format signals are required before Sieve claims an output (a quoted `Test Suites:` line in a doc is not enough). If it isn't sure, it passes the output through untouched, minus the generic cleanup. The worst case is "saved nothing", never "cut the line you needed".
 
@@ -66,6 +66,8 @@ Re-running `pytest` when *nothing changed* wastes tokens **and** minutes. A `Pre
 - **Every hit announces itself**: the result is labeled as cached, with its age and the bypass (`SIEVE_NOCACHE=1 <cmd>`, or just change a file).
 
 The miss direction is always safe: too-eager invalidation only means the command runs for real.
+
+Habit note from live testing: the whole command must be a single test invocation, so `cd repo && pytest` never matches (on a hit the deny would swallow the `cd` too). Run the test from the repo root to benefit from the cache.
 
 ## Recovery: the model always knows where to look
 
@@ -128,12 +130,14 @@ Read this table honestly, in both directions:
 
 - **The failure rows understate real-world savings.** These fixtures are tiny suites, so the failure details (which Sieve keeps, on purpose) dominate. In a real project the noise scales with suite size while the failure content doesn't: the same pytest distiller on a padded 244-test run keeps **under 20%**, a property enforced by the test suite, not a marketing number.
 - **The green rows are the everyday win**: a verbose all-green run keeps 3%, a pip install keeps 10%, and those happen dozens of times per session.
-- **Live baseline:** a real mixed-command session saved ~744 estimated tokens across 11 outputs from generic cleanup alone, before any of the distillers existed. Savings compound: filtered output is re-sent with the context on every following turn.
+- **Live baseline:** a scripted live session against v1.4 (pytest, cargo, vitest, pip, overflow and a cache hit, all real commands) saved **~22,430 estimated tokens across 10 outputs** (109,819 chars -> 20,098 chars), with every raw verified intact and one full re-run avoided by the cache. The complete protocol, per-command table and honest findings live in [`docs/2026-07-14-teste-ao-vivo-v1.4.md`](docs/2026-07-14-teste-ao-vivo-v1.4.md). Savings compound: filtered output is re-sent with the context on every following turn.
 - **Token figures are estimates** (`chars / 4`) and labeled as such everywhere. Sieve does not pretend to know your tokenizer.
 - Note: outputs under 1,500 chars are never distilled live (byte-safe zone), so the table measures the distillers directly, which is what matters at scale.
 
 ## What you lose (trade-offs, stated plainly)
 
+- **Commands that exit non-zero are never filtered.** Claude Code only runs `PostToolUse` when the tool succeeds, and the failure-side event does not support output replacement. So a breaking test run (often the largest output of the session) arrives raw: zero savings, but also perfect fidelity exactly where fidelity matters most. Found in live testing; a harness limitation, not a switch Sieve can flip.
+- **Outputs above ~30,000 chars never reach the model through Sieve.** The harness truncates inline output at 30,000 chars, persists the full version itself and shows a short preview; any hook replacement is discarded there. Sieve detects this and stays silent (no footer, no stats), so the overflow distiller's useful zone is ~20,000 to ~30,000 chars.
 - **pytest "Captured stdout" is capped at 10 lines per failure** (with an explicit truncation marker). The full capture lives in the raw file.
 - **Only the first stack frame survives** in jest `●` blocks (it usually points at your code); vitest numbered code frames are dropped. Assertion, expected/received, and file:line always survive; full traces are in the raw file.
 - **npm/pip install detail is reduced to outcomes**: the per-package `Collecting`/`Downloading` walls and npm funding prose go; the installed-versions summary, every warning, every error, and resolver-conflict lines stay.
@@ -158,7 +162,7 @@ If Python is missing entirely, the hook errors, Claude Code keeps the original o
 ## Development
 
 ```bash
-python -m pytest sieve/tests/ -v   # 117 tests, also run in CI (Python 3.10/3.13, Ubuntu + Windows)
+python -m pytest sieve/tests/ -v   # 120 tests, also run in CI (Python 3.10/3.13, Ubuntu + Windows)
 ```
 
 Every recognizer fixture is real captured output (pytest 9, vitest 4.1.10, mocha 11, go 1.26, cargo/rustc 1.97, tsc 6, npm 11, pip 26: actually executed, not typed from memory), and the stdin payload fixture was captured from a live Claude Code session. The suite includes lossless-property tests, false-positive ("recognize-or-pass") decline tests for every recognizer, and robustness tests (empty stdin, malformed JSON, binary garbage: always exit 0, always silent).

@@ -199,6 +199,30 @@ def test_stderr_gets_provenance_separator(tmp_path):
     assert "boom failed" in out
 
 
+def test_harness_truncated_output_is_ignored(tmp_path):
+    # live-test finding: at the harness inline ceiling (30k chars) the harness
+    # truncates and persists the output itself and DISCARDS the hook's
+    # emission; filtering would only log savings that never happened.
+    pay = json.dumps({
+        "tool_name": "Bash", "cwd": str(tmp_path),
+        "tool_response": {"stdout": "x" * 30000, "stderr": ""},
+    })
+    p = run_hook(pay, tmp_path)
+    assert p.returncode == 0 and p.stdout == ""
+    assert not (tmp_path / ".sieve").exists()        # no raw, no phantom stats
+
+
+def test_persisted_output_is_ignored(tmp_path):
+    pay = json.dumps({
+        "tool_name": "Bash", "cwd": str(tmp_path),
+        "tool_response": {"stdout": "\x1b[33my\x1b[0m" * 500, "stderr": "",
+                          "persistedOutputPath": "C:/tool-results/full.txt"},
+    })
+    p = run_hook(pay, tmp_path)
+    assert p.returncode == 0 and p.stdout == ""
+    assert not (tmp_path / ".sieve").exists()
+
+
 def test_image_output_never_touched(tmp_path):
     # isImage: stdout is image data; any filtering would corrupt it and any
     # claimed saving would be phantom. The hook must stay silent.

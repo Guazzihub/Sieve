@@ -112,6 +112,21 @@ def test_overflow_keeps_head_and_tail():
     assert len(out) < len(text) / 2
 
 
+def test_overflow_cuts_on_line_boundaries():
+    # live-test finding: a cut mid-line reads as corruption; both the end of
+    # the kept head and the start of the kept tail must be whole lines
+    lines = [f"line {i:05d} padded with enough text to matter here" for i in range(600)]
+    text = "\n".join(lines)
+    out = recognize_overflow(text)
+    assert out is not None
+    head_part = out.split("\n\n[sieve:")[0]
+    for l in head_part.splitlines():
+        assert l in lines, f"partial head line: {l!r}"
+    tail_part = out.rsplit("]\n\n", 1)[-1]
+    for l in tail_part.splitlines():
+        assert l in lines, f"partial tail line: {l!r}"
+
+
 def test_overflow_is_last_recognizer():
     assert RECOGNIZERS[-1][0] == "overflow"
 

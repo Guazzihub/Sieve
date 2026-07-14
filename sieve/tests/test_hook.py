@@ -199,6 +199,19 @@ def test_stderr_gets_provenance_separator(tmp_path):
     assert "boom failed" in out
 
 
+def test_image_output_never_touched(tmp_path):
+    # isImage: stdout is image data; any filtering would corrupt it and any
+    # claimed saving would be phantom. The hook must stay silent.
+    pay = json.dumps({
+        "tool_name": "Bash", "cwd": str(tmp_path),
+        "tool_response": {"stdout": "\x1b[32mAAAA\x1b[0m" * 500, "stderr": "",
+                          "isImage": True},
+    }, ensure_ascii=False)
+    p = run_hook(pay, tmp_path)
+    assert p.returncode == 0 and p.stdout == ""
+    assert not (tmp_path / ".sieve").exists()            # no raw, no stats
+
+
 def test_stderr_only_output_replaced_in_stderr(tmp_path):
     # content that arrived via stderr must go back as stderr, not stdout
     pay = json.dumps({

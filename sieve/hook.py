@@ -55,15 +55,12 @@ def emit(text, tool_response):
     safeParse'd against the tool's outputSchema before replacing). Mirror the
     original response, putting the filtered text where the content came from.
     """
-    if isinstance(tool_response, dict):
-        updated = dict(tool_response)
-        if updated.get("stderr") and not updated.get("stdout"):
-            updated["stdout"], updated["stderr"] = "", text
-        else:
-            updated["stdout"], updated["stderr"] = text, ""
-        updated.setdefault("interrupted", False)
+    updated = dict(tool_response) if isinstance(tool_response, dict) else {}
+    if updated.get("stderr") and not updated.get("stdout"):
+        updated["stdout"], updated["stderr"] = "", text
     else:
-        updated = text  # string-shaped payloads are replaced in kind
+        updated["stdout"], updated["stderr"] = text, ""
+    updated.setdefault("interrupted", False)
     json.dump(
         {"hookSpecificOutput": {"hookEventName": "PostToolUse", "updatedToolOutput": updated}},
         sys.stdout,
@@ -134,6 +131,8 @@ def main():
     if data.get("tool_name") != "Bash":
         return
     tr = data.get("tool_response")
+    if isinstance(tr, dict) and tr.get("isImage"):
+        return  # stdout is image data: filtering would corrupt it, never touch
     raw = extract_output(data)
     if not raw:
         return
@@ -175,6 +174,10 @@ def main():
             pass
         return
 
+    emit(final, tr)
+
+    # Stats and cache only AFTER the emission is on stdout: neither may ever
+    # record a filtering that did not actually reach Claude Code.
     log_stats(d, cwd, name, len(raw), len(final))
 
     # Cache write (trust rules live in cachelib): only distilled TEST results,
@@ -187,8 +190,6 @@ def main():
                 cachelib.store(d, cachelib.cache_key(command, cwd), command, final)
         except Exception:
             pass
-
-    emit(final, tr)
 
 
 def log_error():

@@ -9,6 +9,9 @@ All notable changes to Sieve. Versions follow [semver](https://semver.org); user
 - **The cache never matches compound commands.** `pytest -q && deploy` or `pytest -q; echo DONE` could hit the cache, and the PreToolUse deny would silently skip everything besides the test. The allowlist now requires the whole command to be a single test invocation (no `;`, `&&`, `|`, redirects, or substitutions). Rejecting more is the safe direction: a miss just means the command really runs.
 - **Untracked directories invalidate per file.** `git status --porcelain` collapses an untracked dir into one `?? dir/` entry whose stat can miss nested edits; `-uall` lists every file individually, so the cache key really covers what the README claims.
 - Invalid `\ ` escape sequences in two tests (SyntaxWarning on import, SyntaxError under `-W error`).
+- **Stats and cache are written only after the emission is on stdout.** They previously ran before `emit()`, so an emission failure could record savings that never reached the model: the exact failure mode this release exists to kill, in miniature.
+- **`isImage` outputs are never touched.** Filtering image data would corrupt it and any claimed saving would be phantom; the hook now stays silent for them.
+- `emit()` always sends the Bash object shape, even for unexpected `tool_response` types (the hook only handles Bash, whose schema is always the object).
 
 ### Added
 - GitHub Actions CI: Python 3.10 and 3.13 on Ubuntu and Windows, with `-W error::SyntaxWarning`.

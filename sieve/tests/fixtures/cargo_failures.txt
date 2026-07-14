@@ -1,0 +1,37 @@
+   Compiling demo v0.1.0 (C:\work\demo)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.25s
+     Running unittests src\lib.rs (target\debug\deps\demo-e35de9423299f770.exe)
+
+running 6 tests
+test tests::adds ... ok
+test tests::strings ... ok
+test tests::subtracts ... ok
+test tests::compares_wrong ... FAILED
+test tests::divides ... ok
+test tests::multiplies_wrong ... FAILED
+
+failures:
+
+---- tests::compares_wrong stdout ----
+
+thread 'tests::compares_wrong' (13428) panicked at src\lib.rs:23:9:
+assertion `left == right` failed: vector should have grown to 4
+  left: 3
+ right: 4
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tests::multiplies_wrong stdout ----
+
+thread 'tests::multiplies_wrong' (12308) panicked at src\lib.rs:15:29:
+assertion `left == right` failed
+  left: 6
+ right: 7
+
+
+failures:
+    tests::compares_wrong
+    tests::multiplies_wrong
+
+test result: FAILED. 4 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--lib`

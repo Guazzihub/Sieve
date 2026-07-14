@@ -285,6 +285,53 @@ def recognize_pip(text: str) -> str | None:
     return "\n".join(keep) if keep else None
 
 
+# cargo test (libtest): "running N tests" walls of "test path ... ok", panic
+# detail under "---- name stdout ----" blocks, then the failures list and the
+# "test result:" summary. Two independent signals: the running header AND the
+# test result line (a doc quoting one of them alone is never claimed).
+_CARGO_RUNNING = re.compile(r"^running \d+ tests?$", re.M)
+_CARGO_RESULT = re.compile(r"^test result: (ok|FAILED)\. \d+ passed; \d+ failed;", re.M)
+_CARGO_BLOCK = re.compile(r"^---- \S+ (stdout|stderr) ----$")
+
+
+def recognize_cargo(text: str) -> str | None:
+    if not _CARGO_RUNNING.search(text) or not _CARGO_RESULT.search(text):
+        return None
+    keep = []
+    in_block = False   # inside a ---- name stdout ---- panic block
+    in_list = False    # inside the indented failures name list
+    for line in text.splitlines():
+        if _CARGO_BLOCK.match(line):
+            in_block, in_list = True, False
+            keep.append("")
+            keep.append(line)
+            continue
+        if line.strip() == "failures:":
+            in_block, in_list = False, True
+            keep.append("")
+            keep.append(line)
+            continue
+        if in_block:
+            if line.strip():
+                keep.append(line)
+            continue
+        if in_list:
+            if line.startswith("    ") and line.strip():
+                keep.append(line)
+                continue
+            in_list = False
+        if (
+            re.match(r"^test \S+ \.\.\. FAILED$", line)
+            or _CARGO_RUNNING.match(line)
+            or _CARGO_RESULT.match(line)
+            or line.startswith("error: test failed")
+            or line.startswith("warning")       # rustc warning headline
+            or re.match(r"^\s*--> ", line)       # its file:line location
+        ):
+            keep.append(line)
+    return "\n".join(keep) if keep else None
+
+
 _ERRORISH = re.compile(r"\b(error|fail(ed|ure)?|exception|traceback|fatal|panic)\b", re.I)
 _RESCUE_MAX = 20
 
@@ -317,6 +364,7 @@ RECOGNIZERS: list[tuple[str, callable]] = [
     ("vitest", recognize_vitest),
     ("mocha", recognize_mocha),
     ("go", recognize_go),
+    ("cargo", recognize_cargo),
     ("tsc", recognize_tsc),
     ("npm", recognize_npm),
     ("pip", recognize_pip),

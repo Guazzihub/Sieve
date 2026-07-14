@@ -182,7 +182,7 @@ def main():
 
     # Cache write (trust rules live in cachelib): only distilled TEST results,
     # only allowlisted commands, only inside git repos. Never blocks emission.
-    if name in ("pytest", "jest", "vitest", "mocha", "go"):
+    if name in ("pytest", "jest", "vitest", "mocha", "go", "cargo"):
         try:
             import cachelib
             command = (data.get("tool_input") or {}).get("command") or ""

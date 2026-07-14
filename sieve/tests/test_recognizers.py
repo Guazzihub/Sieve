@@ -2,7 +2,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from recognizers import recognize_pytest, recognize_jest, recognize_overflow, RECOGNIZERS
+from recognizers import recognize_cargo, recognize_pytest, recognize_jest, recognize_overflow, RECOGNIZERS
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -359,6 +359,50 @@ def test_go_reduction_is_real():
     assert len(out) < len(padded) * 0.2
 
 
+def test_cargo_keeps_failures_panics_and_summary():
+    out = recognize_cargo((FIXTURES / "cargo_failures.txt").read_text())
+    assert out is not None
+    assert "test tests::compares_wrong ... FAILED" in out
+    assert "test tests::multiplies_wrong ... FAILED" in out
+    assert "---- tests::compares_wrong stdout ----" in out
+    assert "panicked at src\\lib.rs:23:9" in out
+    assert "vector should have grown to 4" in out      # assert message survives
+    assert "left: 3" in out and "right: 4" in out
+    assert "test result: FAILED. 4 passed; 2 failed" in out
+    assert "error: test failed" in out
+
+
+def test_cargo_drops_noise():
+    out = recognize_cargo((FIXTURES / "cargo_failures.txt").read_text())
+    assert "Compiling demo" not in out
+    assert "Finished `test` profile" not in out
+    assert "test tests::adds ... ok" not in out
+
+
+def test_cargo_green_distills_to_summary_keeping_warnings():
+    out = recognize_cargo((FIXTURES / "cargo_green.txt").read_text())
+    assert out is not None
+    assert "test result: ok. 6 passed; 0 failed" in out
+    assert "warning: unused variable: `unused`" in out  # rustc warning survives
+    assert "--> src\\lib.rs:27:24" in out               # with its location
+    assert "test tests::adds ... ok" not in out
+
+
+def test_cargo_declines_single_signal():
+    fake = "the doc says cargo prints running 3 tests\n" + "filler line\n" * 60
+    assert recognize_cargo(fake) is None
+    fake2 = "test result: ok. 5 passed; 0 failed; quoted in a blog post\n" + "filler\n" * 60
+    assert recognize_cargo(fake2) is None
+
+
+def test_cargo_reduction_is_real():
+    text = (FIXTURES / "cargo_failures.txt").read_text()
+    pad = "".join(f"test tests::bulk_case_{i} ... ok\n" for i in range(300))
+    padded = text.replace("running 6 tests\n", "running 306 tests\n" + pad)
+    out = recognize_cargo(padded)
+    assert len(out) < len(padded) * 0.2
+
+
 def test_mocha_keeps_failure_details_and_summary():
     out = recognize_mocha((FIXTURES / "mocha_failures.txt").read_text(encoding="utf-8"))
     assert out is not None
@@ -411,4 +455,4 @@ def test_tsc_declines_plain_format_without_found_line():
 
 def test_registry_final_order():
     names = [n for n, _ in RECOGNIZERS]
-    assert names == ["pytest", "jest", "vitest", "mocha", "go", "tsc", "npm", "pip", "overflow"]
+    assert names == ["pytest", "jest", "vitest", "mocha", "go", "cargo", "tsc", "npm", "pip", "overflow"]

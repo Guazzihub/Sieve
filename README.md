@@ -25,6 +25,7 @@ Three layers, with one non-negotiable rule underneath them.
 | **vitest** | `FAIL` blocks with assertion + expected/received diff, `×` failing tests, `❯ file:line` locations, summary (`Test Files`, `Tests`, `Duration`) | `✓` files, numbered code frames, `Start at`, block separators |
 | **mocha** | numbered failure blocks with assertion + expected/actual diff, first stack frame, run summary (`N passing`/`N failing`) | the ✔ spec tree, remaining stack frames |
 | **go test** | every `--- FAIL:` with its `t.Log`/`t.Error` lines, package result lines (`ok`/`FAIL pkg time`) | `=== RUN`/`--- PASS` pairs, bare verdicts |
+| **cargo test** | every `test ... FAILED` line, full `---- name stdout ----` panic blocks (assertion, left/right, message), the failures list, `test result:` summaries, rustc `warning:` headlines with their `-->` location | `Compiling`/`Finished`/`Running` headers, `test ... ok` walls, warning detail bodies |
 | **tsc** (`--pretty`, the default) | every `file:line:col - error TSxxxx` line, nested notes, `Found N errors` | source-line echoes and `~~~` squiggles (reconstructible from file:line) |
 | **npm install** | `added/removed N packages` summary, `npm warn`/`npm error` lines, vulnerabilities count | funding prose, `npm audit` boilerplate |
 | **pip install** | `Successfully installed ...`, `ERROR:`/`WARNING:` lines | `Collecting`/`Downloading`/`Using cached` walls |
@@ -58,7 +59,7 @@ Two hard rules cut across every zone: raw is written **before** anything is cut 
 
 Re-running `pytest` when *nothing changed* wastes tokens **and** minutes. A `PreToolUse` hook serves the cached, distilled result instead, under rules built for trust, because a stale result served as fresh would be worse than any waste:
 
-- **Only known test commands** (pytest, go test, jest/vitest/mocha, npm test): an allowlist, not a heuristic.
+- **Only known test commands** (pytest, go test, cargo test, jest/vitest/mocha, npm test): an allowlist, not a heuristic.
 - **Only inside git repositories.** No git means no reliable invalidation, which means no cache, ever.
 - **The key covers the full repository state**: HEAD, staged+unstaged diff, and untracked files (by size/mtime). Change one byte anywhere git can see, and the command really runs.
 - **10-minute TTL**, guarding against what git can't see (a `pip install` into a gitignored venv, wall-clock-dependent tests).
@@ -117,6 +118,8 @@ sieve: 11 outputs filtered
 | mocha (all green) | 81 | 17 | 21% |
 | go test `-v` (2 failures / 3 tests) | 357 | 243 | 68% |
 | go test `-v` (all green) | 87 | 37 | 43% |
+| cargo test (2 failures / 6 tests) | 1,052 | 745 | 71% |
+| cargo test (all green, 1 warning) | 1,059 | 386 | 36% |
 | tsc `--pretty` (3 errors) | 1,005 | 386 | 38% |
 | npm install (3 deprecations, 5 vulns) | 674 | 501 | 74% |
 | pip install (5 packages) | 1,018 | 105 | **10%** |
@@ -155,12 +158,12 @@ If Python is missing entirely, the hook errors, Claude Code keeps the original o
 ## Development
 
 ```bash
-python -m pytest sieve/tests/ -v   # 111 tests, also run in CI (Python 3.10/3.13, Ubuntu + Windows)
+python -m pytest sieve/tests/ -v   # 117 tests, also run in CI (Python 3.10/3.13, Ubuntu + Windows)
 ```
 
-Every recognizer fixture is real captured output (pytest 9, vitest 4.1.10, mocha 11, go 1.26, tsc 6, npm 11, pip 26: actually executed, not typed from memory), and the stdin payload fixture was captured from a live Claude Code session. The suite includes lossless-property tests, false-positive ("recognize-or-pass") decline tests for every recognizer, and robustness tests (empty stdin, malformed JSON, binary garbage: always exit 0, always silent).
+Every recognizer fixture is real captured output (pytest 9, vitest 4.1.10, mocha 11, go 1.26, cargo/rustc 1.97, tsc 6, npm 11, pip 26: actually executed, not typed from memory), and the stdin payload fixture was captured from a live Claude Code session. The suite includes lossless-property tests, false-positive ("recognize-or-pass") decline tests for every recognizer, and robustness tests (empty stdin, malformed JSON, binary garbage: always exit 0, always silent).
 
-Not yet covered (waiting on real fixtures, the house standard): cargo/Rust, gradle/maven, dotnet, PHPUnit, RSpec. ESLint was evaluated and deliberately skipped: its output is dense signal, and cutting signal is how trust dies. Unrecognized formats always pass through with generic cleanup only.
+Not yet covered (waiting on real fixtures, the house standard): gradle/maven, dotnet, PHPUnit, RSpec. ESLint was evaluated and deliberately skipped: its output is dense signal, and cutting signal is how trust dies. Unrecognized formats always pass through with generic cleanup only.
 
 Adding a recognizer = adding one function `(sanitized_text) -> summary | None` to `sieve/recognizers.py` and registering it before `overflow`. It must refuse anything it isn't sure about; two independent format signals is the house standard.
 

@@ -43,7 +43,8 @@ def run_precache(stdin_text, data_dir):
 
 def test_cacheable_matches_test_commands():
     for cmd in ["pytest -q", "python -m pytest tests/", "go test ./...",
-                "npm test", "npx vitest run", 'pytest -k "not slow"']:
+                "npm test", "npx vitest run", 'pytest -k "not slow"',
+                "cargo test", "cargo test --lib"]:
         assert cachelib.CACHEABLE.search(cmd), cmd
 
 

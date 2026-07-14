@@ -27,6 +27,7 @@ CACHEABLE = re.compile(
     r"^\s*(?:"
     r"(?:python3?|py) -m pytest|pytest"
     r"|go test"
+    r"|cargo test"
     r"|(?:npx|pnpm|yarn) +(?:jest|vitest|mocha)"
     r"|(?:npm|pnpm|yarn) +(?:run +)?test"
     r")(?:[ \t][^;&|<>`$\n]*)?$"

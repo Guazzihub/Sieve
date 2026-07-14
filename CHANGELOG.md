@@ -2,6 +2,14 @@
 
 All notable changes to Sieve. Versions follow [semver](https://semver.org); users receive updates when the version in `plugin.json` is bumped.
 
+## 1.4.0 - 2026-07-14
+
+### Added
+- **cargo test recognizer**, built against real captured fixtures (rustc 1.97.0, actually executed via a portable toolchain). Keeps every `test ... FAILED` line, the full `---- name stdout ----` panic blocks (assertion, left/right values, custom messages), the failures list, `test result:` summaries, and rustc `warning:` headlines with their `-->` location; drops `Compiling`/`Finished`/`Running` headers, `test ... ok` walls, and warning detail bodies. Two independent signals required (`running N tests` + `test result:` line), like every recognizer.
+- `cargo test` added to the cache allowlist (same anchored single-invocation rule).
+
+Still waiting on real fixtures (house standard): gradle/maven, dotnet, PHPUnit, RSpec.
+
 ## 1.3.1 - 2026-07-13
 
 ### Fixed

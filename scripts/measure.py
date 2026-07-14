@@ -16,6 +16,8 @@ cases = [
     ("mocha (all green)", "mocha_green.txt"),
     ("go test -v (2 failures / 3 tests)", "go_test_failures.txt"),
     ("go test -v (all green)", "go_test_green.txt"),
+    ("cargo test (2 failures / 6 tests)", "cargo_failures.txt"),
+    ("cargo test (all green, 1 warning)", "cargo_green.txt"),
     ("tsc --pretty (3 errors)", "tsc_pretty_errors.txt"),
     ("npm install (3 deprecations, 5 vulns)", "npm_install.txt"),
     ("pip install (5 packages)", "pip_install.txt"),

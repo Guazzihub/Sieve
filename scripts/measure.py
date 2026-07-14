@@ -1,6 +1,6 @@
 import sys, os
 sys.stdout.reconfigure(encoding="utf-8")
-root = r"c:\Users\Guazzi (User)\Downloads\Novo projeto"
+root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(root, "sieve"))
 from sanitize import sanitize, collapse_repeats
 from recognizers import RECOGNIZERS

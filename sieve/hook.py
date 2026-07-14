@@ -28,9 +28,14 @@ def extract_output(data):
     if isinstance(tr, str):
         return tr
     if isinstance(tr, dict):
-        parts = [tr.get("stdout") or "", tr.get("stderr") or ""]
-        if any(parts):
-            return "\n".join(p for p in parts if p)
+        out, err = tr.get("stdout") or "", tr.get("stderr") or ""
+        if out and err:
+            # The payload delivers the streams as separate fields, so their
+            # original interleaving is already gone before we ever run; the
+            # separator at least preserves which stream each part came from.
+            return out + "\n--- stderr ---\n" + err
+        if out or err:
+            return out or err
         if isinstance(tr.get("output"), str):
             return tr["output"]
         return None
@@ -68,6 +73,9 @@ def data_dir(argv, cwd):
     return os.path.join(cwd, ".sieve")
 
 
+RAW_KEEP = 200  # newest raw files kept; bounds disk use and secret retention
+
+
 def save_raw(d, raw):
     rawdir = os.path.join(d, "raw")
     os.makedirs(rawdir, exist_ok=True)
@@ -75,6 +83,13 @@ def save_raw(d, raw):
     path = os.path.join(rawdir, f"{time.strftime('%Y%m%d-%H%M%S')}-{digest}.txt")
     with open(path, "w", encoding="utf-8") as f:
         f.write(raw)
+    try:
+        # Names are timestamp-prefixed, so lexicographic order = age order.
+        stale = sorted(os.listdir(rawdir))[:-RAW_KEEP]
+        for name in stale:
+            os.remove(os.path.join(rawdir, name))
+    except OSError:
+        pass  # retention is best-effort; never risk the emission over it
     return path
 
 
@@ -97,7 +112,7 @@ def log_stats(d, cwd, recognizer, chars_in, chars_out):
 def main():
     sys.stdin.reconfigure(encoding="utf-8")
     sys.stdout.reconfigure(encoding="utf-8")
-    from sanitize import sanitize, collapse_repeats
+    from sanitize import sanitize, collapse_repeats, strip_sgr
     from recognizers import RECOGNIZERS
 
     data = json.load(sys.stdin)
@@ -106,12 +121,16 @@ def main():
     raw = extract_output(data)
     if not raw:
         return
-    clean = collapse_repeats(sanitize(raw))
 
-    if len(clean) < THRESHOLD:
-        if clean != raw:
-            emit(clean)  # lossless cleanup only; no footer, no raw file needed
+    if len(raw) < THRESHOLD:
+        # No raw file is saved down here, so nothing irreversible is allowed:
+        # only SGR color codes (provably presentation-only) may be removed.
+        safe = strip_sgr(raw)
+        if safe != raw:
+            emit(safe)
         return
+
+    clean = collapse_repeats(sanitize(raw))
 
     name = "sanitize"
     out = clean
@@ -144,9 +163,26 @@ def main():
     emit(final)
 
 
+def log_error():
+    """Best-effort local diagnostics (audit P8): silent failures are safe but
+    invisible; this leaves a capped trace so `errors.log` reveals an inert
+    plugin. Never touches stdout, never raises."""
+    try:
+        import traceback
+        d = data_dir(sys.argv, os.getcwd())
+        os.makedirs(d, exist_ok=True)
+        p = os.path.join(d, "errors.log")
+        if os.path.exists(p) and os.path.getsize(p) > 65536:
+            return  # capped: stop growing, keep the earliest evidence
+        with open(p, "a", encoding="utf-8") as f:
+            f.write(time.strftime("%Y-%m-%dT%H:%M:%S\n") + traceback.format_exc() + "\n")
+    except Exception:
+        pass
+
+
 if __name__ == "__main__":
     try:
         main()
     except Exception:
-        pass
+        log_error()
     sys.exit(0)

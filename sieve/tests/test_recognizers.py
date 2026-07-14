@@ -280,3 +280,48 @@ def test_pip_resolver_conflict_lines_survive():
     out = recognize_pip(text)
     assert "dependency resolver" in out
     assert "somepkg 1.0 requires foo<2" in out
+
+
+# --- audit-response round (v1.2) ---
+
+def test_overflow_rescues_error_lines_from_middle():
+    lines = [f"routine line {i}" for i in range(3000)]
+    lines[1500] = "ERROR: the one line that matters is here"
+    text = "\n".join(lines)
+    out = recognize_overflow(text)
+    assert "ERROR: the one line that matters is here" in out
+    assert "error-like lines from the elided middle" in out
+
+
+def test_overflow_rescue_is_capped():
+    lines = [f"noise {i}" for i in range(3000)]
+    for i in range(500, 600):
+        lines[i] = f"ERROR: failure number {i}"
+    out = recognize_overflow("\n".join(lines))
+    assert out.count("ERROR: failure number") <= 20
+    assert "more error-like lines — see raw" in out
+
+
+def test_jest_keeps_first_stack_frame_only():
+    out = recognize_jest((FIXTURES / "jest_failures.txt").read_text(encoding="utf-8"))
+    assert "at Object.<anonymous> (src/components/Login.test.tsx:46:23)" in out
+    assert "processTicksAndRejections" not in out
+
+
+def test_pytest_keeps_captured_stdout_capped():
+    text = (FIXTURES / "pytest_failures.txt").read_text()
+    captured = (
+        "---------- Captured stdout call ----------\n"
+        + "\n".join(f"debug value line {i}" for i in range(15))
+        + "\n"
+    )
+    text = text.replace(
+        "tests/test_views.py:31: AssertionError\n",
+        "tests/test_views.py:31: AssertionError\n" + captured,
+    )
+    out = recognize_pytest(text)
+    assert "Captured stdout call" in out
+    assert "debug value line 0" in out
+    assert "debug value line 9" in out
+    assert "debug value line 14" not in out          # capped at 10
+    assert "captured output truncated" in out        # and announced

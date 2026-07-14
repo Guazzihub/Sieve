@@ -12,7 +12,7 @@ You pay tokens for what enters the context window, not for what executes. A fail
 
 Three layers, with one non-negotiable rule underneath them:
 
-**Layer 1 — Sanitizer (lossless, runs on everything).** Strips what provably carries no information: ANSI escape codes, `\r`-rewritten progress bars and spinners (keeps only what a terminal would actually display), trailing whitespace, runs of blank lines. Safe on any output, recognized or not.
+**Layer 1 — Sanitizer (runs on outputs of 1,500+ chars, where a raw file always backs it).** Strips terminal noise: ANSI escape codes, `\r`-rewritten progress bars and spinners (keeps only what a terminal would actually display), trailing whitespace, runs of blank lines. Below 1,500 chars no raw file is saved, so nothing irreversible is allowed there: **only SGR color codes** (provably presentation-only) are removed — OSC hyperlinks, `\r` states, trailing spaces and blank lines all survive byte-identical.
 
 **Layer 2 — Distiller (lossy, only on recognized formats).** When the output is *definitely* a known format, Sieve keeps the signal and drops the noise:
 
@@ -34,7 +34,20 @@ Three layers, with one non-negotiable rule underneath them:
 [sieve:pytest] ~4,300 tokens saved (est.) | raw: /path/to/data/raw/20260713-161047-40118fc9.txt
 ```
 
-If the model (or you) ever needs the full detail, it's one `Read` away — costing exactly what it would have cost without Sieve. Nothing is ever truly lost.
+If the model (or you) ever needs the full detail, it's one `Read` away — costing exactly what it would have cost without Sieve.
+
+## The loss policy (exact, verifiable)
+
+"Lossless" is a claim that deserves precision. Sieve's policy, zone by zone:
+
+| Zone | What can change | Raw file? |
+|---|---|---|
+| < 1,500 chars | only SGR color codes removed; everything else **byte-identical** | not needed — nothing irreversible happens |
+| 1,500+ chars, unrecognized | sanitizer + repeat collapse (*semantic compaction*: exact counts in markers, but not byte-reconstructible from context alone) | **yes**, saved before anything is emitted |
+| 1,500+ chars, recognized | distillation (*lossy with raw*): noise dropped by format-specific rules | **yes** |
+| 20,000+ chars, unrecognized | middle elided — **always**, announced in-text; error-like lines from the cut are rescued into the summary (up to 20) | **yes** |
+
+Two hard rules cut across every zone: raw is written **before** anything is cut (a failed write means the original passes untouched), and the emitted result is **never larger** than the original (when filtering wouldn't pay for its own footer, Sieve stays silent).
 
 ## Install
 
@@ -65,11 +78,14 @@ What we measured during development:
 
 ## What you lose (trade-offs, stated plainly)
 
-- **pytest "Captured stdout" sections are dropped** from distilled summaries. If a failing test's `print()` output is your main debugging tool, it lives only in the raw file (one `Read` away).
-- **Jest stack-trace frames (`at …`) and vitest code frames are dropped** from failure blocks. The assertion, expected/received, and file:line survive; full traces are in the raw file.
-- **npm/pip install detail is reduced to outcomes**: the per-package `Collecting`/`Downloading` walls and npm funding prose go; the installed-versions summary, every warning, and every error stay.
-- **Raw files accumulate** in the plugin data directory. They're the safety net, and they're safe to delete anytime (`raw/` next to `stats.jsonl`).
+- **pytest "Captured stdout" is capped at 10 lines per failure** (with an explicit truncation marker). The full capture lives in the raw file.
+- **Only the first stack frame survives** in jest `●` blocks (it usually points at your code); vitest numbered code frames are dropped. Assertion, expected/received, and file:line always survive; full traces are in the raw file.
+- **npm/pip install detail is reduced to outcomes**: the per-package `Collecting`/`Downloading` walls and npm funding prose go; the installed-versions summary, every warning, every error, and resolver-conflict lines stay.
+- **Outputs over 20,000 chars always lose their middle in-context** — announced in the text, with up to 20 error-like lines rescued from the cut. If the critical line is in the middle and doesn't look like an error, the model may not know to open the raw file. This is the trade-off's sharpest edge; the raw always has everything.
+- **stdout and stderr arrive as separate fields** (Claude Code delivers them that way — their original interleaving is lost before Sieve runs). Sieve joins them with a `--- stderr ---` marker to preserve provenance.
+- **Raw files are plain text and may contain secrets** your commands printed (tokens, URLs, env values). Sieve keeps only the newest 200 raw files (older ones are pruned automatically) and they're safe to delete anytime — deleting them removes recoverability for those outputs.
 - **A footer is appended** to filtered output (~25 tokens). Sieve guarantees the net result is never larger than the original — when cleanup gains less than the footer costs, it stays silent and the original passes untouched.
+- **Estimated savings are not billed savings.** `chars/4` measures what left the context, not your invoice — prompt caching, context re-sends, and your model's real tokenizer all move the billed number. Treat the report as a trend, not an audit.
 
 ## Failure contract
 
@@ -78,14 +94,15 @@ A filter that breaks your session is worse than no filter. Sieve's hook:
 - exits `0` **always** — any internal error means silence, and Claude Code uses the original output;
 - never emits a summary whose raw file wasn't saved first;
 - never emits output larger than the original;
-- forces UTF-8 on stdin/stdout (Windows cp1252 would otherwise silently corrupt accented text — found and fixed during development, on a live Windows machine).
+- forces UTF-8 on stdin/stdout (Windows cp1252 would otherwise silently corrupt accented text — found and fixed during development, on a live Windows machine);
+- on any internal failure, appends a capped trace to `errors.log` in the data directory — so a silently inert plugin is discoverable, without ever touching the session.
 
 If Python is missing entirely, the hook errors, Claude Code keeps the original output, and your session works exactly as before — Sieve is simply inert.
 
 ## Development
 
 ```bash
-python -m pytest sieve/tests/ -v   # 65 tests
+python -m pytest sieve/tests/ -v   # 77 tests
 ```
 
 Every recognizer fixture is real captured output (vitest 4.1.10, npm 11, pip 26, pytest 9 — actually executed, not typed from memory), and the stdin payload fixture was captured from a live Claude Code session. The suite includes lossless-property tests, false-positive ("recognize-or-pass") decline tests for every recognizer, and robustness tests (empty stdin, malformed JSON, binary garbage → always exit 0, always silent).

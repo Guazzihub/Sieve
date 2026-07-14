@@ -22,6 +22,10 @@ _PYTEST_GREEN = re.compile(r"^=+ [^=\n]*\d+ passed[^=\n]* =+\s*$", re.M)
 _PYTEST_COLLECTED = re.compile(r"^(?:collecting .*?)?collected \d+ items?\b")
 
 
+_PYTEST_CAPTURED = re.compile(r"^-+ Captured (stdout|stderr|log).* -+$")
+_CAPTURED_MAX = 10  # lines kept per captured section; the rest lives in raw
+
+
 def recognize_pytest(text: str) -> str | None:
     if not _PYTEST_FINGERPRINT.search(text):
         return None  # no pytest session banner: refuse to claim it
@@ -39,6 +43,7 @@ def recognize_pytest(text: str) -> str | None:
         return None
     keep = []
     in_failures = False
+    cap_left = 0  # remaining captured-output lines to keep (audit P5)
     for line in text.splitlines():
         if _PYTEST_SECTION.match(line):
             in_failures = True
@@ -47,9 +52,23 @@ def recognize_pytest(text: str) -> str | None:
         if _PYTEST_SECTION_END.match(line) or _PYTEST_SUMMARY.match(line):
             in_failures = False
         if in_failures:
+            if _PYTEST_FAIL_HEADER.match(line) or _PYTEST_CAPTURED.match(line):
+                if cap_left == -1:
+                    keep.append("[sieve: captured output truncated — full in raw]")
+                cap_left = _CAPTURED_MAX if _PYTEST_CAPTURED.match(line) else 0
+                keep.append(line)
+                continue
+            if cap_left > 0:
+                keep.append(line)
+                cap_left -= 1
+                if cap_left == 0:
+                    cap_left = -1  # sentinel: announce truncation if more follows
+                continue
+            if cap_left == -1 and line.strip():
+                keep.append("[sieve: captured output truncated — full in raw]")
+                cap_left = 0
             if (
-                _PYTEST_FAIL_HEADER.match(line)
-                or line.startswith("E ")
+                line.startswith("E ")
                 or line.startswith("> ")
                 or _PYTEST_LOCATION.match(line)
             ):
@@ -79,11 +98,17 @@ def recognize_jest(text: str) -> str | None:
         if s.startswith("●"):
             in_block = True
             blanks = 0
+            kept_frame = False
             keep.append("")
             keep.append(line)
             continue
         if in_block:
-            if s.startswith("at "):  # stack frames: noise, raw file has them
+            if s.startswith("at "):
+                # Audit P5: the first frame usually points at the user's own
+                # code — keep it; the rest of the stack stays in the raw file.
+                if not kept_frame:
+                    keep.append(line)
+                    kept_frame = True
                 continue
             if s == "":
                 blanks += 1
@@ -167,14 +192,28 @@ def recognize_pip(text: str) -> str | None:
     return "\n".join(keep) if keep else None
 
 
+_ERRORISH = re.compile(r"\b(error|fail(ed|ure)?|exception|traceback|fatal|panic)\b", re.I)
+_RESCUE_MAX = 20
+
+
 def recognize_overflow(text: str) -> str | None:
     if len(text) <= TRUNCATE_AT:
         return None
     head, tail = text[:_HEAD], text[-_TAIL:]
-    elided = text[_HEAD:-_TAIL].count("\n")
+    middle = text[_HEAD:-_TAIL]
+    elided = middle.count("\n")
+    # Audit P3: the model can't ask for what it can't see — rescue error-like
+    # lines from the cut so the elided middle at least signals its failures.
+    hits = [l for l in middle.splitlines() if _ERRORISH.search(l)]
+    rescue = ""
+    if hits:
+        shown = hits[:_RESCUE_MAX]
+        rescue = "\n[sieve: error-like lines from the elided middle:]\n" + "\n".join(shown)
+        if len(hits) > _RESCUE_MAX:
+            rescue += f"\n[sieve: +{len(hits) - _RESCUE_MAX} more error-like lines — see raw]"
     marker = (
         f"\n\n[sieve: {elided} middle lines elided — "
-        f"full output in the raw file named in the footer]\n\n"
+        f"full output in the raw file named in the footer]{rescue}\n\n"
     )
     return head + marker + tail
 

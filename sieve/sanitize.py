@@ -46,3 +46,16 @@ def collapse_repeats(text: str, min_run: int = 5) -> str:
             out.extend(lines[i:j])
         i = j
     return "\n".join(out)
+
+
+_SGR = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def strip_sgr(text: str) -> str:
+    """Remove ONLY SGR color/style sequences — provably presentation-only.
+
+    Used below the raw-save threshold, where no raw file backs the change:
+    everything except pure color must stay byte-identical there (OSC
+    hyperlinks, \r states, trailing spaces, blank runs all survive).
+    """
+    return _SGR.sub("", text)

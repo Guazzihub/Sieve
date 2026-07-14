@@ -161,3 +161,52 @@ def test_unexpanded_data_var_falls_back(tmp_path):
                  extra_args=("--data", "${CLAUDE_PLUGIN_DATA}"))
     assert "[sieve:pytest]" in get_updated(p)
     assert (tmp_path / ".sieve" / "stats.jsonl").exists()
+
+
+# --- audit-response round (v1.2) ---
+
+def test_small_output_only_sgr_stripped(tmp_path):
+    # below threshold nothing irreversible: OSC hyperlink + trailing spaces stay
+    body = "See \x1b[32mok\x1b[0m \x1b]8;;https://example.com\x07link\x1b]8;;\x1b\ trail  \n"
+    out = get_updated(run_hook(payload(body, tmp_path), tmp_path))
+    assert "https://example.com" in out              # OSC hyperlink survives
+    assert "trail  " in out                          # trailing spaces survive
+    assert "\x1b[32m" not in out                     # only colors removed
+
+
+def test_small_output_without_colors_untouched(tmp_path):
+    body = "short \x1b]8;;https://ex.com\x07link\x1b]8;;\x1b\ output\n"
+    p = run_hook(payload(body, tmp_path), tmp_path)
+    assert p.returncode == 0 and p.stdout == ""      # byte-identical -> silent
+
+
+def test_stderr_gets_provenance_separator(tmp_path):
+    pay = json.dumps({
+        "tool_name": "Bash", "cwd": str(tmp_path),
+        "tool_response": {"stdout": "\x1b[33mline out\x1b[0m\n" * 60,
+                          "stderr": "boom failed\n"},
+    }, ensure_ascii=False)
+    out = get_updated(run_hook(pay, tmp_path))
+    assert "--- stderr ---" in out
+    assert "boom failed" in out
+
+
+def test_raw_retention_prunes_oldest(tmp_path):
+    rawdir = tmp_path / ".sieve" / "raw"
+    rawdir.mkdir(parents=True)
+    for i in range(205):
+        (rawdir / f"20200101-{i:06d}-deadbeef.txt").write_text("old")
+    body = "\x1b[31mnew content line\x1b[0m\n" * 80
+    run_hook(payload(body, tmp_path), tmp_path)
+    files = sorted(rawdir.iterdir())
+    assert len(files) == 200
+    assert not (rawdir / "20200101-000000-deadbeef.txt").exists()  # oldest gone
+    assert files[-1].name.startswith("2026") or files[-1].name > "20200101-000204"
+
+
+def test_error_log_written_on_failure(tmp_path):
+    p = run_hook("{definitely not json", tmp_path)
+    assert p.returncode == 0 and p.stdout == ""      # contract unchanged
+    log = tmp_path / ".sieve" / "errors.log"
+    assert log.exists()
+    assert "Traceback" in log.read_text(encoding="utf-8")

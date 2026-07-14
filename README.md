@@ -49,6 +49,16 @@ If the model (or you) ever needs the full detail, it's one `Read` away — costi
 
 Two hard rules cut across every zone: raw is written **before** anything is cut (a failed write means the original passes untouched), and the emitted result is **never larger** than the original (when filtering wouldn't pay for its own footer, Sieve stays silent).
 
+## Recovery: the model always knows where to look
+
+Saving a raw file only helps if the model actually goes there. Sieve closes that loop three ways:
+
+1. **A session banner, re-injected after every compaction.** A `SessionStart` hook (firing on startup, resume, clear and — crucially — `compact`) injects a short pointer into the model's context: where the raws live, and how to search them. Conversation summaries can drop footers; the banner comes back fresh *after* every summary, so the pointer survives compaction by construction.
+2. **`sieve find` — search the raws without paying for them.** `python "<plugin>/sieve/find.py" "<regex>"` greps the newest raw files (case-insensitive, newest first, output capped at 80 lines). Recovering one detail from a 100k-char raw costs a few lines, not 100k chars.
+3. **The `sieve-recovery` skill** teaches the recovery discipline: footer present + detail missing → search the raw; elision marker → the middle was cut, not absent; re-run the command only if the raw is gone.
+
+What this does and doesn't guarantee: while a raw exists, its content is reachable and cheap to reach, and every cut announces itself in-text. The residual limits are honest ones — raws rotate (newest 200), and no tool can force a model to notice an absence it has no marker for.
+
 ## Install
 
 ```
@@ -102,7 +112,7 @@ If Python is missing entirely, the hook errors, Claude Code keeps the original o
 ## Development
 
 ```bash
-python -m pytest sieve/tests/ -v   # 77 tests
+python -m pytest sieve/tests/ -v   # 86 tests
 ```
 
 Every recognizer fixture is real captured output (vitest 4.1.10, npm 11, pip 26, pytest 9 — actually executed, not typed from memory), and the stdin payload fixture was captured from a live Claude Code session. The suite includes lossless-property tests, false-positive ("recognize-or-pass") decline tests for every recognizer, and robustness tests (empty stdin, malformed JSON, binary garbage → always exit 0, always silent).

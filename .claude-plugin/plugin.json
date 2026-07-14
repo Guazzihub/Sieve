@@ -1,7 +1,7 @@
 {
   "name": "sieve",
   "description": "Cuts token waste at the source: filters noisy Bash tool output before it reaches the model. Lossless cleanup for everything; lossy distillation only for formats it recognizes (pytest, jest, vitest, npm/pip install). The full raw output is always saved to disk, and every saving is measured.",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": {
     "name": "Matheus Guazzi",
     "url": "https://github.com/Guazzihub"

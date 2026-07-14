@@ -1,5 +1,5 @@
 
- RUN  v4.1.10 /home/user/project (User)/AppData/Local/Temp/claude/c--Users-Guazzi--User--Downloads-Novo-projeto/dcfee3fb-2e1b-4c36-9c9d-cb5855f66f7d/scratchpad/vitest-fixture
+ RUN  v4.1.10 /home/user/project
 
  ✓ src/str.test.js (2 tests) 2ms
  ❯ src/math.test.js (4 tests | 2 failed) 6ms

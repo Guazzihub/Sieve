@@ -115,6 +115,13 @@ Saída esperada no stdout:
 }
 ```
 
+> **CORREÇÃO (v1.3.1):** o exemplo acima está errado. O `updatedToolOutput`
+> precisa reproduzir o schema de output da ferramenta: para Bash, um objeto
+> `{"stdout": "...", "stderr": "...", "interrupted": false}`. Uma string pura
+> falha a validação (`safeParse` contra o `outputSchema` da ferramenta,
+> verificado no binário v2.1.206) e o Claude Code descarta a substituição,
+> mantendo o output original. Veja `emit()` em `sieve/hook.py`.
+
 > **PRIMEIRA TAREFA, ANTES DE ESCREVER O PARSER:** o formato exato do JSON de
 > entrada (onde vive o texto do output do Bash dentro de `tool_response`) **deve
 > ser verificado empiricamente, não presumido.** Registre um hook temporário que

@@ -28,7 +28,15 @@ def payload(output: str, cwd) -> str:
 
 def get_updated(proc):
     body = json.loads(proc.stdout)
-    return body["hookSpecificOutput"]["updatedToolOutput"]
+    upd = body["hookSpecificOutput"]["updatedToolOutput"]
+    # Must match the Bash tool's output schema (object with stdout/stderr/
+    # interrupted), or Claude Code rejects the replacement and the original
+    # output enters the context untouched.
+    assert isinstance(upd, dict)
+    assert isinstance(upd["stdout"], str)
+    assert isinstance(upd["stderr"], str)
+    assert isinstance(upd["interrupted"], bool)
+    return upd["stdout"] or upd["stderr"]
 
 
 # --- robustness: every failure mode exits 0 with empty stdout ---
@@ -167,7 +175,7 @@ def test_unexpanded_data_var_falls_back(tmp_path):
 
 def test_small_output_only_sgr_stripped(tmp_path):
     # below threshold nothing irreversible: OSC hyperlink + trailing spaces stay
-    body = "See \x1b[32mok\x1b[0m \x1b]8;;https://example.com\x07link\x1b]8;;\x1b\ trail  \n"
+    body = "See \x1b[32mok\x1b[0m \x1b]8;;https://example.com\x07link\x1b]8;;\x1b\\ trail  \n"
     out = get_updated(run_hook(payload(body, tmp_path), tmp_path))
     assert "https://example.com" in out              # OSC hyperlink survives
     assert "trail  " in out                          # trailing spaces survive
@@ -175,7 +183,7 @@ def test_small_output_only_sgr_stripped(tmp_path):
 
 
 def test_small_output_without_colors_untouched(tmp_path):
-    body = "short \x1b]8;;https://ex.com\x07link\x1b]8;;\x1b\ output\n"
+    body = "short \x1b]8;;https://ex.com\x07link\x1b]8;;\x1b\\ output\n"
     p = run_hook(payload(body, tmp_path), tmp_path)
     assert p.returncode == 0 and p.stdout == ""      # byte-identical -> silent
 
@@ -189,6 +197,18 @@ def test_stderr_gets_provenance_separator(tmp_path):
     out = get_updated(run_hook(pay, tmp_path))
     assert "--- stderr ---" in out
     assert "boom failed" in out
+
+
+def test_stderr_only_output_replaced_in_stderr(tmp_path):
+    # content that arrived via stderr must go back as stderr, not stdout
+    pay = json.dumps({
+        "tool_name": "Bash", "cwd": str(tmp_path),
+        "tool_response": {"stdout": "", "stderr": "\x1b[31merror line\x1b[0m\n" * 60},
+    }, ensure_ascii=False)
+    p = run_hook(pay, tmp_path)
+    upd = json.loads(p.stdout)["hookSpecificOutput"]["updatedToolOutput"]
+    assert upd["stdout"] == ""
+    assert "error line" in upd["stderr"]
 
 
 def test_raw_retention_prunes_oldest(tmp_path):

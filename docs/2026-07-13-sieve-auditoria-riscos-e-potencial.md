@@ -5,6 +5,8 @@
 **Escopo:** documentação, implementação do hook, sanitizador, reconhecedores, armazenamento de raws, métricas e testes  
 **Ações sobre o produto:** nenhuma alteração funcional proposta foi implementada por esta auditoria
 
+> **Nota (registro histórico):** esta auditoria é um retrato do projeto no momento em que foi feita (v1.0, 68 testes, sem rotação de raws). Vários pontos levantados aqui foram corrigidos nas versões seguintes: retenção de raws (newest 200), suíte ampliada e demais itens registrados no [CHANGELOG](../CHANGELOG.md). Os números citados no texto refletem aquele momento, não o estado atual.
+
 ---
 
 ## 1. Resumo executivo

@@ -48,9 +48,24 @@ def extract_output(data):
     return None
 
 
-def emit(text):
+def emit(text, tool_response):
+    """The replacement must match the Bash tool's output schema (an object
+    with stdout/stderr/interrupted) or Claude Code rejects it and keeps the
+    original (verified against the v2.1.206 binary: updatedToolOutput is
+    safeParse'd against the tool's outputSchema before replacing). Mirror the
+    original response, putting the filtered text where the content came from.
+    """
+    if isinstance(tool_response, dict):
+        updated = dict(tool_response)
+        if updated.get("stderr") and not updated.get("stdout"):
+            updated["stdout"], updated["stderr"] = "", text
+        else:
+            updated["stdout"], updated["stderr"] = text, ""
+        updated.setdefault("interrupted", False)
+    else:
+        updated = text  # string-shaped payloads are replaced in kind
     json.dump(
-        {"hookSpecificOutput": {"hookEventName": "PostToolUse", "updatedToolOutput": text}},
+        {"hookSpecificOutput": {"hookEventName": "PostToolUse", "updatedToolOutput": updated}},
         sys.stdout,
     )
 
@@ -118,6 +133,7 @@ def main():
     data = json.load(sys.stdin)
     if data.get("tool_name") != "Bash":
         return
+    tr = data.get("tool_response")
     raw = extract_output(data)
     if not raw:
         return
@@ -127,7 +143,7 @@ def main():
         # only SGR color codes (provably presentation-only) may be removed.
         safe = strip_sgr(raw)
         if safe != raw:
-            emit(safe)
+            emit(safe, tr)
         return
 
     clean = collapse_repeats(sanitize(raw))
@@ -172,7 +188,7 @@ def main():
         except Exception:
             pass
 
-    emit(final)
+    emit(final, tr)
 
 
 def log_error():

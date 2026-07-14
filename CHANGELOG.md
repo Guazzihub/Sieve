@@ -2,6 +2,17 @@
 
 All notable changes to Sieve. Versions follow [semver](https://semver.org); users receive updates when the version in `plugin.json` is bumped.
 
+## 1.3.1 - 2026-07-13
+
+### Fixed
+- **`updatedToolOutput` now matches the Bash output schema.** The hook emitted a plain string, but Claude Code validates the replacement against the tool's output schema (an object with `stdout`/`stderr`/`interrupted`) and silently keeps the original on mismatch: the filter was being ignored while stats recorded savings that never happened. Verified against the v2.1.206 binary. Content that arrived via stderr goes back in `stderr`; all other original fields are preserved.
+- **The cache never matches compound commands.** `pytest -q && deploy` or `pytest -q; echo DONE` could hit the cache, and the PreToolUse deny would silently skip everything besides the test. The allowlist now requires the whole command to be a single test invocation (no `;`, `&&`, `|`, redirects, or substitutions). Rejecting more is the safe direction: a miss just means the command really runs.
+- **Untracked directories invalidate per file.** `git status --porcelain` collapses an untracked dir into one `?? dir/` entry whose stat can miss nested edits; `-uall` lists every file individually, so the cache key really covers what the README claims.
+- Invalid `\ ` escape sequences in two tests (SyntaxWarning on import, SyntaxError under `-W error`).
+
+### Added
+- GitHub Actions CI: Python 3.10 and 3.13 on Ubuntu and Windows, with `-W error::SyntaxWarning`.
+
 ## 1.3.0 - 2026-07-13
 
 ### Added

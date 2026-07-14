@@ -109,11 +109,14 @@ sieve: 11 outputs filtered
 | Real fixture | chars in | chars out | kept |
 |---|---:|---:|---:|
 | pytest (2 failures / 44 tests) | 1,496 | 700 | 47% |
-| pytest (all green, `-v`, 44 tests) | 4,008 | 113 | **3%** |
+| pytest (all green, `-v`, 44 tests) | 3,920 | 113 | **3%** |
 | jest (2 failures / 40 tests) | 1,088 | 790 | 73% |
-| vitest (2 failures / 6 tests) | 1,670 | 592 | 35% |
+| vitest (2 failures / 6 tests) | 1,531 | 592 | 39% |
+| vitest (all green) | 232 | 139 | 60% |
 | mocha (2 failures / 5 tests) | 838 | 552 | 66% |
+| mocha (all green) | 81 | 17 | 21% |
 | go test `-v` (2 failures / 3 tests) | 357 | 243 | 68% |
+| go test `-v` (all green) | 87 | 37 | 43% |
 | tsc `--pretty` (3 errors) | 1,005 | 386 | 38% |
 | npm install (3 deprecations, 5 vulns) | 674 | 501 | 74% |
 | pip install (5 packages) | 1,018 | 105 | **10%** |
@@ -152,7 +155,7 @@ If Python is missing entirely, the hook errors, Claude Code keeps the original o
 ## Development
 
 ```bash
-python -m pytest sieve/tests/ -v   # 108 tests
+python -m pytest sieve/tests/ -v   # 111 tests, also run in CI (Python 3.10/3.13, Ubuntu + Windows)
 ```
 
 Every recognizer fixture is real captured output (pytest 9, vitest 4.1.10, mocha 11, go 1.26, tsc 6, npm 11, pip 26: actually executed, not typed from memory), and the stdin payload fixture was captured from a live Claude Code session. The suite includes lossless-property tests, false-positive ("recognize-or-pass") decline tests for every recognizer, and robustness tests (empty stdin, malformed JSON, binary garbage: always exit 0, always silent).

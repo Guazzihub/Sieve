@@ -20,13 +20,16 @@ import time
 TTL_SECONDS = 600   # ponytail: fixed 10min TTL; make configurable if users ask
 CACHE_KEEP = 50     # newest entries kept on disk
 
+# The WHOLE command must be a single test invocation. A compound command
+# (pytest -q && deploy) must never match: on a cache hit PreToolUse denies the
+# entire Bash call, so anything besides the test itself would silently not run.
 CACHEABLE = re.compile(
-    r"(^|[;&|]\s*)("
-    r"(python3?|py) -m pytest\b|pytest\b"
-    r"|go test\b"
-    r"|(npx|pnpm|yarn)\s+(jest|vitest|mocha)\b"
-    r"|(npm|pnpm|yarn)\s+(run\s+)?test\b"
-    r")"
+    r"^\s*(?:"
+    r"(?:python3?|py) -m pytest|pytest"
+    r"|go test"
+    r"|(?:npx|pnpm|yarn) +(?:jest|vitest|mocha)"
+    r"|(?:npm|pnpm|yarn) +(?:run +)?test"
+    r")(?:[ \t][^;&|<>`$\n]*)?$"
 )
 
 
@@ -46,7 +49,9 @@ def repo_state(cwd) -> str:
     h = hashlib.sha1()
     h.update(_git(["rev-parse", "HEAD"], cwd))
     h.update(_git(["diff", "HEAD"], cwd))          # staged + unstaged content
-    porcelain = _git(["status", "--porcelain", "-z"], cwd)
+    # -uall lists untracked files individually; without it an untracked DIR is
+    # one "?? dir/" entry whose stat misses edits to nested file contents.
+    porcelain = _git(["status", "--porcelain", "-z", "-uall"], cwd)
     h.update(porcelain)
     for entry in porcelain.decode("utf-8", "replace").split("\0"):
         if entry.startswith("?? "):                # untracked: content proxy

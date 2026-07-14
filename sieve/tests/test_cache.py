@@ -43,12 +43,23 @@ def run_precache(stdin_text, data_dir):
 
 def test_cacheable_matches_test_commands():
     for cmd in ["pytest -q", "python -m pytest tests/", "go test ./...",
-                "npm test", "npx vitest run", "cd api && pytest"]:
+                "npm test", "npx vitest run", 'pytest -k "not slow"']:
         assert cachelib.CACHEABLE.search(cmd), cmd
 
 
 def test_cacheable_rejects_lookalikes():
     for cmd in ["echo pytest is great", "cat pytest.ini", "pip install pytest"]:
+        assert not cachelib.CACHEABLE.search(cmd), cmd
+
+
+def test_cacheable_rejects_compound_commands():
+    # On a hit, PreToolUse denies the WHOLE Bash call: if anything besides the
+    # test itself is in the command, a hit would silently skip it. Never match.
+    for cmd in ["pytest -q; echo DEPLOY", "echo PREP && pytest -q",
+                "pytest -q && deploy-production", "cd api && pytest",
+                "pytest -q > results.txt", "pytest -q | tee log",
+                "pytest $(cat args)", "pytest `cat args`",
+                "pytest -q\necho DEPLOY"]:
         assert not cachelib.CACHEABLE.search(cmd), cmd
 
 
@@ -85,6 +96,23 @@ def test_new_untracked_file_means_miss(tmp_path):
     key = cachelib.cache_key("pytest -q", str(repo))
     cachelib.store(str(data), key, "pytest -q", "stale result")
     (repo / "new_file.py").write_text("y = 1\n")
+    p = run_precache(pay("pytest -q", repo), data)
+    assert p.stdout == ""
+
+
+def test_untracked_dir_nested_change_means_miss(tmp_path):
+    # a file INSIDE an untracked dir: -uall lists it individually, so editing
+    # it must invalidate (without -uall git shows one "?? dir/" entry whose
+    # stat can miss nested content changes)
+    repo = make_repo(tmp_path / "repo")
+    sub = repo / "newdir"
+    sub.mkdir()
+    (sub / "mod.py").write_text("z = 1\n")
+    data = tmp_path / "data"
+    key = cachelib.cache_key("pytest -q", str(repo))
+    cachelib.store(str(data), key, "pytest -q", "stale result")
+    time.sleep(0.02)
+    (sub / "mod.py").write_text("z = 2\n")             # same size, new mtime
     p = run_precache(pay("pytest -q", repo), data)
     assert p.stdout == ""
 
@@ -137,7 +165,7 @@ def test_hook_stores_then_precache_serves(tmp_path):
         input=pay("python -m pytest -q", repo, output=padded),
         capture_output=True, encoding="utf-8", timeout=30, cwd=str(repo),
     )
-    emitted = json.loads(p1.stdout)["hookSpecificOutput"]["updatedToolOutput"]
+    emitted = json.loads(p1.stdout)["hookSpecificOutput"]["updatedToolOutput"]["stdout"]
     assert list((data / "cache").glob("*.json"))       # entry written
     p2 = run_precache(pay("python -m pytest -q", repo), data)
     reason = json.loads(p2.stdout)["hookSpecificOutput"]["permissionDecisionReason"]

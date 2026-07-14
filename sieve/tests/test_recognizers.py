@@ -241,11 +241,6 @@ def test_pip_declines_incomplete_install():
     assert recognize_pip(fake) is None
 
 
-def test_registry_order_specific_before_overflow():
-    names = [n for n, _ in RECOGNIZERS]
-    assert names == ["pytest", "jest", "vitest", "npm", "pip", "overflow"]
-
-
 # --- review-round fixes ---
 
 def test_vitest_declines_without_run_banner():
@@ -325,3 +320,95 @@ def test_pytest_keeps_captured_stdout_capped():
     assert "debug value line 9" in out
     assert "debug value line 14" not in out          # capped at 10
     assert "captured output truncated" in out        # and announced
+
+
+# --- multi-language round (v1.3): go, mocha, tsc — all real fixtures ---
+
+from recognizers import recognize_go, recognize_mocha, recognize_tsc
+from sanitize import sanitize
+
+
+def test_go_keeps_failures_with_logs_and_package_lines():
+    out = recognize_go((FIXTURES / "go_test_failures.txt").read_text())
+    assert out is not None
+    assert "--- FAIL: TestSubWrongOnPurpose" in out
+    assert "mathx_test.go:13: Sub(5,2) = 3, want 4" in out
+    assert "some captured log line" in out            # t.Log inside a failing test
+    assert "FAIL\texample.com/fixture/mathx" in out
+    assert "=== RUN" not in out
+    assert "--- PASS: TestAdd" not in out
+
+
+def test_go_green_distills_to_package_results():
+    out = recognize_go((FIXTURES / "go_test_green.txt").read_text())
+    assert out is not None
+    assert "ok" in out and "example.com/fixture/mathx" in out
+    assert "=== RUN" not in out
+
+
+def test_go_declines_single_signal():
+    fake = "docs mention --- FAIL: TestX lines sometimes\n" + "doc content\n" * 60
+    assert recognize_go(fake) is None
+
+
+def test_go_reduction_is_real():
+    text = (FIXTURES / "go_test_failures.txt").read_text()
+    pad = "".join(f"=== RUN   TestBulk{i}\n--- PASS: TestBulk{i} (0.00s)\n" for i in range(200))
+    padded = pad + text
+    out = recognize_go(padded)
+    assert len(out) < len(padded) * 0.2
+
+
+def test_mocha_keeps_failure_details_and_summary():
+    out = recognize_mocha((FIXTURES / "mocha_failures.txt").read_text(encoding="utf-8"))
+    assert out is not None
+    assert "3 passing" in out
+    assert "2 failing" in out
+    assert "subtracts badly on purpose:" in out
+    assert "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:" in out
+    assert "at Context.<anonymous> (calc.spec.js:5:49)" in out   # first frame kept
+    assert "processImmediate" not in out                          # rest dropped
+
+
+def test_mocha_drops_spec_tree():
+    out = recognize_mocha((FIXTURES / "mocha_failures.txt").read_text(encoding="utf-8"))
+    assert "✔ adds" not in out
+    assert "✔ trims" not in out
+
+
+def test_mocha_green_distills_to_summary():
+    out = recognize_mocha((FIXTURES / "mocha_green.txt").read_text(encoding="utf-8"))
+    assert out is not None
+    assert "3 passing" in out
+    assert "✔" not in out
+
+
+def test_mocha_declines_single_signal():
+    fake = "release notes: now shows '12 passing' at the end\n" + "notes line\n" * 60
+    assert recognize_mocha(fake) is None
+
+
+def test_tsc_keeps_errors_and_found_line():
+    out = recognize_tsc(sanitize((FIXTURES / "tsc_pretty_errors.txt").read_text(encoding="utf-8")))
+    assert out is not None
+    assert "bad.ts:2:32 - error TS2322: Type 'string' is not assignable to type 'number'." in out
+    assert "bad.ts:3:48 - error TS2339:" in out
+    assert "The expected type comes from property 'age'" in out   # nested note survives
+    assert "Found 3 errors" in out
+
+
+def test_tsc_drops_code_frames():
+    out = recognize_tsc(sanitize((FIXTURES / "tsc_pretty_errors.txt").read_text(encoding="utf-8")))
+    assert 'const u: User = { name: "ana", age: "thirty" };' not in out
+    assert "~~~" not in out
+
+
+def test_tsc_declines_plain_format_without_found_line():
+    # --pretty false output is already pure signal: two-signal gate must decline
+    plain = "bad.ts(2,32): error TS2322: Type 'string' is not assignable.\n" * 40
+    assert recognize_tsc(plain) is None
+
+
+def test_registry_final_order():
+    names = [n for n, _ in RECOGNIZERS]
+    assert names == ["pytest", "jest", "vitest", "mocha", "go", "tsc", "npm", "pip", "overflow"]

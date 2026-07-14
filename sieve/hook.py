@@ -160,6 +160,18 @@ def main():
         return
 
     log_stats(d, cwd, name, len(raw), len(final))
+
+    # Cache write (trust rules live in cachelib): only distilled TEST results,
+    # only allowlisted commands, only inside git repos. Never blocks emission.
+    if name in ("pytest", "jest", "vitest", "mocha", "go"):
+        try:
+            import cachelib
+            command = (data.get("tool_input") or {}).get("command") or ""
+            if command and "SIEVE_NOCACHE" not in command and cachelib.CACHEABLE.search(command):
+                cachelib.store(d, cachelib.cache_key(command, cwd), command, final)
+        except Exception:
+            pass
+
     emit(final)
 
 

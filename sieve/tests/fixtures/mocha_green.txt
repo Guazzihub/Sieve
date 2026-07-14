@@ -1,0 +1,12 @@
+
+
+  calc
+    ✔ adds
+    ✔ multiplies
+
+  strings
+    ✔ trims
+
+
+  3 passing (3ms)
+

@@ -1,0 +1,22 @@
+[96mbad.ts[0m:[93m2[0m:[93m32[0m - [91merror[0m[90m TS2322: [0mType 'string' is not assignable to type 'number'.
+
+[7m2[0m const u: User = { name: "ana", age: "thirty" };
+[7m [0m [91m                               ~~~[0m
+
+  [96mbad.ts[0m:[93m1[0m:[93m32[0m - The expected type comes from property 'age' which is declared here on type 'User'
+    [7m1[0m interface User { name: string; age: number }
+    [7m [0m [96m                               ~~~[0m
+
+[96mbad.ts[0m:[93m3[0m:[93m48[0m - [91merror[0m[90m TS2339: [0mProperty 'fullName' does not exist on type 'User'.
+
+[7m3[0m function greet(who: User): string { return who.fullName; }
+[7m [0m [91m                                               ~~~~~~~~[0m
+
+[96mbad.ts[0m:[93m4[0m:[93m7[0m - [91merror[0m[90m TS2322: [0mType 'string' is not assignable to type 'number'.
+
+[7m4[0m const n: number = greet(u);
+[7m [0m [91m      ~[0m
+
+
+Found 3 errors in the same file, starting at: bad.ts[90m:2[0m
+

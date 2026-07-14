@@ -1,0 +1,12 @@
+=== RUN   TestAdd
+--- PASS: TestAdd (0.00s)
+=== RUN   TestSubWrongOnPurpose
+    mathx_test.go:13: Sub(5,2) = 3, want 4
+--- FAIL: TestSubWrongOnPurpose (0.00s)
+=== RUN   TestSubAlsoWrong
+    mathx_test.go:18: some captured log line
+    mathx_test.go:20: Sub(9,1) = 8, want 7
+--- FAIL: TestSubAlsoWrong (0.00s)
+FAIL
+FAIL	example.com/fixture/mathx	0.870s
+FAIL

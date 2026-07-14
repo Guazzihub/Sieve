@@ -163,6 +163,99 @@ def recognize_vitest(text: str) -> str | None:
     return "\n".join(keep) if keep else None
 
 
+# mocha default (spec) reporter: tree of ✔/failures, then summary, then
+# numbered failure detail blocks. Everything before the summary is the tree —
+# redundant with the detail blocks — so we keep from the summary onward.
+_MOCHA_PASSING = re.compile(r"^\s*\d+ passing\b", re.M)
+_MOCHA_MARKS = re.compile(r"[✔✖]|^\s*\d+\) ", re.M)
+_MOCHA_SUMMARY = re.compile(r"^\d+ (passing|pending|failing)\b")
+
+
+def recognize_mocha(text: str) -> str | None:
+    if not _MOCHA_PASSING.search(text) or not _MOCHA_MARKS.search(text):
+        return None
+    lines = text.splitlines()
+    start = next(
+        (i for i, l in enumerate(lines) if _MOCHA_SUMMARY.match(l.strip())), None
+    )
+    if start is None:
+        return None
+    keep = []
+    kept_frame = True  # nothing to keep until a numbered block opens
+    for line in lines[start:]:
+        s = line.strip()
+        if _MOCHA_SUMMARY.match(s):
+            keep.append(line)
+            continue
+        if re.match(r"^\d+\)", s):  # numbered failure detail header
+            kept_frame = False
+            keep.append("")
+            keep.append(line)
+            continue
+        if s.startswith("at "):
+            # first frame usually points at the user's test; rest is noise
+            if not kept_frame:
+                keep.append(line)
+                kept_frame = True
+            continue
+        if s == "":
+            continue
+        keep.append(line)
+    return "\n".join(keep) if keep else None
+
+
+# go test -v: logs appear under "=== RUN" BEFORE the "--- FAIL:" verdict, so
+# buffer each test's lines and flush the buffer only when the test failed.
+_GO_RUN = re.compile(r"^=== RUN\s+\S+", re.M)
+_GO_RESULT = re.compile(r"^\s*--- (PASS|FAIL|SKIP): ", re.M)
+
+
+def recognize_go(text: str) -> str | None:
+    if not _GO_RUN.search(text) or not _GO_RESULT.search(text):
+        return None
+    keep = []
+    buf = []
+    for line in text.splitlines():
+        if line.startswith(("=== RUN", "=== CONT", "=== PAUSE", "=== NAME")):
+            buf = []
+            continue
+        m = re.match(r"^\s*--- (PASS|FAIL|SKIP): ", line)
+        if m:
+            if m.group(1) == "FAIL":
+                keep.extend(buf)
+                keep.append(line)
+            buf = []
+            continue
+        if re.match(r"^(ok|FAIL)\s+\S+", line):  # package result lines
+            keep.append(line)
+            buf = []
+            continue
+        if re.match(r"^(PASS|FAIL)\s*$", line):  # bare verdict: redundant
+            buf = []
+            continue
+        buf.append(line)
+    return "\n".join(keep) if keep else None
+
+
+# tsc --pretty (the default in most setups): each error carries an echo of the
+# source line plus a squiggle underline — reconstructible from file:line, so
+# only the error/note lines and the final count survive. The --pretty false
+# format is already pure signal and is deliberately NOT claimed (no Found line).
+_TSC_ERROR = re.compile(r"^\S.*:\d+:\d+ - error TS\d+:", re.M)
+_TSC_FOUND = re.compile(r"^Found \d+ error", re.M)
+_TSC_NOTE = re.compile(r"^\s+\S.*:\d+:\d+ - ")
+
+
+def recognize_tsc(text: str) -> str | None:
+    if not _TSC_ERROR.search(text) or not _TSC_FOUND.search(text):
+        return None
+    keep = [
+        l for l in text.splitlines()
+        if _TSC_ERROR.match(l) or _TSC_FOUND.match(l) or _TSC_NOTE.match(l)
+    ]
+    return "\n".join(keep) if keep else None
+
+
 # npm install: summary line plus at least one independent second signal.
 _NPM_SUMMARY = re.compile(r"^(added|removed|changed|up to date)\b.*\d+ package", re.M)
 _NPM_SECOND = re.compile(r"^npm (warn|error|ERR!)|^\d+ vulnerabilit|^found \d+ vulnerabilit|looking for funding", re.M | re.I)
@@ -222,6 +315,9 @@ RECOGNIZERS: list[tuple[str, callable]] = [
     ("pytest", recognize_pytest),
     ("jest", recognize_jest),
     ("vitest", recognize_vitest),
+    ("mocha", recognize_mocha),
+    ("go", recognize_go),
+    ("tsc", recognize_tsc),
     ("npm", recognize_npm),
     ("pip", recognize_pip),
     ("overflow", recognize_overflow),

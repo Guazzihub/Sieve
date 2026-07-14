@@ -95,11 +95,27 @@ sieve: 11 outputs filtered
   ~744 tokens saved (est., chars/4)
 ```
 
-What we measured during development:
+**Measured on the real fixtures in this repo** — every row is genuine captured tool output, and you can reproduce the table yourself with `python scripts/measure.py`:
 
-- **The strong case — failing test suites:** a real pytest run with 2 failures in 44 tests distills to **under 20% of its original size** (enforced by Sieve's own test suite; typical padded runs compress 80–95%). Same for jest. If your workflow is red-green TDD loops, this is where Sieve earns its keep, on every single failing run.
-- **The honest baseline — ordinary sessions:** a live session of mixed commands saved ~744 estimated tokens across 11 outputs from lossless cleanup alone. Modest — but free, risk-free, and it compounds: cleaned output is re-sent with the context on every subsequent turn, so each saved character is saved many times.
-- **Token figures are estimates** (`chars / 4`) and labeled as such. Sieve does not pretend to know your tokenizer.
+| Real fixture | chars in | chars out | kept |
+|---|---:|---:|---:|
+| pytest (2 failures / 44 tests) | 1,496 | 700 | 47% |
+| pytest (all green, `-v`, 44 tests) | 4,008 | 113 | **3%** |
+| jest (2 failures / 40 tests) | 1,088 | 790 | 73% |
+| vitest (2 failures / 6 tests) | 1,670 | 592 | 35% |
+| mocha (2 failures / 5 tests) | 838 | 552 | 66% |
+| go test `-v` (2 failures / 3 tests) | 357 | 243 | 68% |
+| tsc `--pretty` (3 errors) | 1,005 | 386 | 38% |
+| npm install (3 deprecations, 5 vulns) | 674 | 501 | 74% |
+| pip install (5 packages) | 1,018 | 105 | **10%** |
+
+Read this table honestly, in both directions:
+
+- **The failure rows understate real-world savings.** These fixtures are tiny suites, so the failure details (which Sieve keeps, on purpose) dominate. In a real project the noise scales with suite size while the failure content doesn't: the same pytest distiller on a padded 244-test run keeps **under 20%** — a property enforced by the test suite, not a marketing number.
+- **The green rows are the everyday win**: a verbose all-green run keeps 3%, a pip install keeps 10% — and those happen dozens of times per session.
+- **Live baseline:** a real mixed-command session saved ~744 estimated tokens across 11 outputs from generic cleanup alone, before any of the distillers existed. Savings compound: filtered output is re-sent with the context on every following turn.
+- **Token figures are estimates** (`chars / 4`) and labeled as such everywhere. Sieve does not pretend to know your tokenizer.
+- Note: outputs under 1,500 chars are never distilled live (byte-safe zone) — the table measures the distillers directly, which is what matters at scale.
 
 ## What you lose (trade-offs, stated plainly)
 
